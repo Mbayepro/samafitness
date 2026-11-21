@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Users, Globe } from "lucide-react";
+import { Users, Globe, ShoppingBag } from "lucide-react";
 import type { SiteContentType } from "@/lib/content-store";
 import type { FeedbackKind } from "@/app/admin/admin-types";
 import StaffTab from "./StaffTab";
 import SiteSettingsTab from "./SiteSettingsTab";
+import ShopEditorTab from "./ShopEditorTab";
 
 interface SettingsTabProps {
   currentAdminEmail: string;
@@ -36,12 +37,37 @@ export default function SettingsTab({
   onSaveCoach,
   onSaveFAQ,
 }: SettingsTabProps) {
-  const [subSection, setSubSection] = useState<"staff" | "site">("staff");
+  const [subSection, setSubSection] = useState<"staff" | "shop" | "site">("shop");
+  const shopEnabled = Boolean(content?.shop?.enabled);
 
   return (
     <div className="space-y-6">
       {/* Sélecteur de sous-section */}
-      <div className="flex items-center gap-2 border-b border-white/10 pb-4">
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
+        <button
+          type="button"
+          onClick={() => setSubSection("shop")}
+          className={`flex items-center gap-2 rounded-[8px] px-4 py-2 text-xs font-medium transition min-h-[40px] ${
+            subSection === "shop"
+              ? "bg-amber-400 text-black font-bold"
+              : "border border-amber-400/30 bg-amber-400/10 text-amber-300 hover:border-amber-400/60"
+          }`}
+        >
+          <ShoppingBag size={16} strokeWidth={1.75} />
+          <span>Boutique & Serviettes (Samba Shop)</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+              subSection === "shop"
+                ? "bg-black/20 text-black"
+                : shopEnabled
+                ? "bg-emerald-500/20 text-emerald-300"
+                : "bg-white/10 text-white/60"
+            }`}
+          >
+            {shopEnabled ? "Actif" : "Masqué"}
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={() => setSubSection("staff")}
@@ -54,6 +80,7 @@ export default function SettingsTab({
           <Users size={16} strokeWidth={1.75} />
           <span>Équipe & Gérants</span>
         </button>
+
         <button
           type="button"
           onClick={() => setSubSection("site")}
@@ -73,6 +100,15 @@ export default function SettingsTab({
           />
         </button>
       </div>
+
+      {subSection === "shop" && content && onSaveShop && (
+        <ShopEditorTab
+          content={content}
+          setContent={setContent}
+          isPending={isPending}
+          onSubmit={onSaveShop}
+        />
+      )}
 
       {subSection === "staff" && (
         <StaffTab currentAdminEmail={currentAdminEmail} showFeedback={showFeedback} />
