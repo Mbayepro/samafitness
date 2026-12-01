@@ -10,11 +10,11 @@ import WhatsAppButton from "@/components/WhatsAppButton";
 export const metadata: Metadata = {
   title: "SAMBA FITNESS — Appel à candidatures (1er au 20 déc. 2026)",
   description:
-    "La salle de sport Samba Fitness à Ndioum recrute : Coach sportif, Gestionnaire, Secrétaire / Accueil et Femme de ménage. Postulez en ligne avec votre CV du 1er au 20 décembre 2026.",
+    "La salle de sport Samba Fitness à Ndioum recrute : Coach sportif, Gestionnaire de salle et Secrétaire / Accueil. Postulez en ligne avec votre CV du 1er au 20 décembre 2026.",
   openGraph: {
     title: "SAMBA FITNESS — Appel à candidatures (1er au 20 déc. 2026)",
     description:
-      "4 postes à pourvoir à Ndioum : Coach sportif, Gestionnaire, Secrétaire et Femme de ménage. Remplissez le formulaire et joignez votre CV en ligne.",
+      "3 postes à pourvoir à Ndioum : Coach sportif, Gestionnaire et Secrétaire / Accueil. Remplissez le formulaire et joignez votre CV en ligne.",
     type: "website",
     locale: "fr_SN",
     siteName: "SAMBA FITNESS",
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "SAMBA FITNESS — Appel à candidatures (1er au 20 déc. 2026)",
     description:
-      "Coach sportif, Gestionnaire, Secrétaire et Femme de ménage à Ndioum. Postulez en ligne avec votre CV.",
+      "Coach sportif, Gestionnaire et Secrétaire / Accueil à Ndioum. Postulez en ligne avec votre CV.",
   },
 };
 
@@ -105,7 +105,7 @@ export default async function RecrutementPage() {
               Pour accompagner le développement de votre salle de sport à Ndioum,{" "}
               <strong className="text-white">SAMBA FITNESS</strong> recrute son équipe :{" "}
               <span className="text-lime-400 font-semibold">
-                Coach sportif, Gestionnaire de salle, Secrétaire / Accueil et Femme de ménage
+                Coach sportif, Gestionnaire de salle et Secrétaire / Accueil
               </span>
               .
             </p>

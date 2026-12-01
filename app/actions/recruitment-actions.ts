@@ -259,3 +259,45 @@ export async function deleteCandidateAction(
   }
 }
 
+export async function testRecruitmentEmailAction(): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  const admin = await getAdminContext();
+  if (!admin) {
+    return { success: false, message: "Accès non autorisé." };
+  }
+
+  const res = await sendCandidateNotificationEmail({
+    id: `test_${Date.now()}`,
+    full_name: "Test Notification Samba Fitness",
+    phone: "+221 78 957 35 53",
+    whatsapp: "+221 78 957 35 53",
+    email: null,
+    position: "coach",
+    position_label: "Coach sportif",
+    city: "Ndioum",
+    experience: "Test technique",
+    availability: "Immédiate",
+    message:
+      "Ceci est un email de test envoyé depuis l'Espace Admin pour confirmer que les candidatures arrivent bien dans votre boîte mail.",
+    cv_url: null,
+    cv_filename: null,
+    status: "nouveau",
+    notes: null,
+    created_at: new Date().toISOString(),
+  });
+
+  if (res.sent) {
+    return {
+      success: true,
+      message: `Email de test envoyé avec succès à ${res.to} via ${res.provider?.toUpperCase()} !`,
+    };
+  }
+
+  return {
+    success: false,
+    message: res.error || `Échec d'envoi vers ${res.to}.`,
+  };
+}
+

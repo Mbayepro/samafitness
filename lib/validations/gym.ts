@@ -144,14 +144,13 @@ export type ExpenseInput = z.infer<typeof expenseSchema>;
 /**
  * Job Application / Candidate Schema
  */
-export const JOB_POSITIONS = ["coach", "gestionnaire", "secretaire", "menage"] as const;
+export const JOB_POSITIONS = ["coach", "gestionnaire", "secretaire"] as const;
 export type JobPosition = (typeof JOB_POSITIONS)[number];
 
 export const JOB_POSITION_LABELS: Record<JobPosition, string> = {
   coach: "Coach sportif",
   gestionnaire: "Gestionnaire de salle",
   secretaire: "Secrétaire / Accueil",
-  menage: "Femme de ménage / Entretien",
 };
 
 export const candidateSchema = z.object({

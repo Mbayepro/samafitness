@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const alt =
-  "SAMBA FITNESS Ndioum — Appel à candidatures du 1er au 20 décembre 2026 (Coach sportif, Gestionnaire, Secrétaire, Femme de ménage)";
+  "SAMBA FITNESS Ndioum — Appel à candidatures du 1er au 20 décembre 2026 (Coach sportif, Gestionnaire, Secrétaire / Accueil)";
 export const size = {
   width: 1200,
   height: 630,
@@ -11,9 +11,8 @@ export const contentType = "image/png";
 export default function OpenGraphImage() {
   const positions = [
     "Coach sportif",
-    "Gestionnaire",
+    "Gestionnaire de salle",
     "Secrétaire / Accueil",
-    "Femme de ménage",
   ];
 
   return new ImageResponse(
@@ -143,7 +142,7 @@ export default function OpenGraphImage() {
               textTransform: "uppercase",
             }}
           >
-            Recrutement Officiel • 4 Postes à pourvoir
+            Recrutement Officiel • 3 Postes à pourvoir
           </div>
 
           <div

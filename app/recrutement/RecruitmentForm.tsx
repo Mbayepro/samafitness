@@ -7,7 +7,6 @@ import {
   Dumbbell,
   Briefcase,
   Users,
-  Sparkles,
   Calendar,
   MapPin,
   Clock,
@@ -95,23 +94,6 @@ const JOB_DETAILS: Record<
       "Organisation, ponctualité et réactivité sur smartphone / ordinateur",
     ],
   },
-  menage: {
-    title: "Femme de Ménage / Entretien",
-    subtitle: "Hygiène, propreté & confort des installations",
-    icon: Sparkles,
-    tag: "Hygiène & Propreté",
-    missions: [
-      "Nettoyage et désinfection quotidienne des bancs, machines et tapis",
-      "Entretien impeccable des vestiaires, douches et sanitaires",
-      "Gestion des poubelles, aération et réapprovisionnement en produits d'hygiène",
-      "Signalement de toute anomalie ou besoin de maintenance",
-    ],
-    profile: [
-      "Rigueur, sens du détail et respect strict des normes de propreté",
-      "Discrétion, sérieux, dynamisme et autonomie",
-      "Résidence à Ndioum ou proximité immédiate",
-    ],
-  },
 };
 
 export default function RecruitmentForm() {
@@ -166,7 +148,7 @@ export default function RecruitmentForm() {
         </div>
       </div>
 
-      {/* ── PRÉSENTATION DES 4 POSTES ───────────────────────────────── */}
+      {/* ── PRÉSENTATION DES 3 POSTES ───────────────────────────────── */}
       <div>
         <div className="mb-6">
           <h3 className="text-xs font-bold uppercase tracking-[0.25em] text-lime-400">
@@ -180,7 +162,7 @@ export default function RecruitmentForm() {
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-3">
           {JOB_POSITIONS.map((pos) => {
             const detail = JOB_DETAILS[pos];
             const Icon = detail.icon;

@@ -24,7 +24,7 @@ export default function Navbar() {
       <div className="border-b border-amber-400/30 bg-gradient-to-r from-amber-950/70 via-black to-lime-950/50 px-4 py-1.5 text-center text-[11px] font-bold uppercase tracking-wider text-amber-300 backdrop-blur-md sm:text-xs">
         <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 flex-wrap">
           <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
-          <span>SAMBA FITNESS RECRUTE (1-20 Déc. 2026) : Coach, Gestionnaire, Secrétaire & Ménage</span>
+          <span>SAMBA FITNESS RECRUTE (1-20 Déc. 2026) : Coach, Gestionnaire & Secrétaire</span>
           <Link
             href="/recrutement"
             className="rounded-full bg-lime-400/15 border border-lime-400/40 px-2 py-0.5 text-[10px] font-black uppercase text-lime-300 hover:bg-lime-400 hover:text-black transition ml-1"
@@ -91,7 +91,7 @@ export default function Navbar() {
             >
               <span>Recrutement</span>
               <span className="rounded-full border border-lime-400/40 bg-lime-400/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-lime-300">
-                4 Postes
+                3 Postes
               </span>
               <span className="absolute -bottom-1 left-0 h-0.5 w-0 bg-lime-400 transition-all duration-300 group-hover:w-full" />
             </Link>
@@ -189,7 +189,7 @@ export default function Navbar() {
                 >
                   <span>Appel à candidatures</span>
                   <span className="rounded-full border border-lime-400/40 bg-lime-400/20 px-2 py-0.5 text-[10px] font-black uppercase text-lime-300">
-                    4 Postes
+                    3 Postes
                   </span>
                 </Link>
 

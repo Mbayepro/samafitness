@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { Briefcase, ArrowRight, Calendar, Users, Dumbbell, Sparkles } from "lucide-react";
+import { Briefcase, ArrowRight, Calendar, Users, Dumbbell } from "lucide-react";
 
 export default function RecruitmentBanner() {
   const positions = [
     { label: "Coach Sportif", icon: Dumbbell },
     { label: "Gestionnaire", icon: Briefcase },
     { label: "Secrétaire / Accueil", icon: Users },
-    { label: "Femme de Ménage", icon: Sparkles },
   ];
 
   return (
@@ -43,10 +42,10 @@ export default function RecruitmentBanner() {
             </h2>
 
             <p className="text-sm leading-relaxed text-white/70 sm:text-base">
-              La salle de sport de Ndioum lance un recrutement officiel. 4 postes sont à pourvoir immédiatement pour bâtir une équipe dynamique et passionnée.
+              La salle de sport de Ndioum lance un recrutement officiel. 3 postes sont à pourvoir immédiatement pour bâtir une équipe dynamique et passionnée.
             </p>
 
-            {/* Badges des 4 postes */}
+            {/* Badges des 3 postes */}
             <div className="flex flex-wrap gap-2 pt-2">
               {positions.map((p) => {
                 const Icon = p.icon;

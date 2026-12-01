@@ -26,17 +26,30 @@ function extractBase64Attachment(
   };
 }
 
+export interface EmailDeliveryResult {
+  sent: boolean;
+  provider?: "brevo" | "resend";
+  to: string;
+  error?: string;
+}
+
 /**
  * Envoie une notification email automatique (avec CV en pièce jointe) vers sambafitness5@gmail.com
  * dès qu'une candidature est soumise, si BREVO_API_KEY ou RESEND_API_KEY est configurée.
  */
-export async function sendCandidateNotificationEmail(candidate: Candidate): Promise<void> {
-  const toEmail = process.env.RECRUITMENT_TO_EMAIL || DEFAULT_RECIPIENT;
+export async function sendCandidateNotificationEmail(
+  candidate: Candidate
+): Promise<EmailDeliveryResult> {
+  const toEmail = process.env.RECRUITMENT_TO_EMAIL?.trim() || DEFAULT_RECIPIENT;
   const brevoKey = process.env.BREVO_API_KEY?.trim();
   const resendKey = process.env.RESEND_API_KEY?.trim();
 
   if (!brevoKey && !resendKey) {
-    return;
+    return {
+      sent: false,
+      to: toEmail,
+      error: "Aucune clé BREVO_API_KEY ou RESEND_API_KEY n'est détectée sur le serveur (vérifiez Vercel > Environment Variables et redéployez).",
+    };
   }
 
   const subject = `[Candidature Samba Fitness] ${candidate.position_label} — ${candidate.full_name}`;
@@ -139,8 +152,14 @@ export async function sendCandidateNotificationEmail(candidate: Candidate): Prom
       if (!res.ok) {
         const errBody = await res.text();
         logger.warn({ status: res.status, errBody }, "Échec envoi email candidature via Brevo");
+        return {
+          sent: false,
+          provider: "brevo",
+          to: toEmail,
+          error: `Brevo (${res.status}) : ${errBody.slice(0, 220)}`,
+        };
       }
-      return;
+      return { sent: true, provider: "brevo", to: toEmail };
     }
 
     // Priorité 2 : Resend
@@ -175,9 +194,23 @@ export async function sendCandidateNotificationEmail(candidate: Candidate): Prom
       if (!res.ok) {
         const errBody = await res.text();
         logger.warn({ status: res.status, errBody }, "Échec envoi email candidature via Resend");
+        return {
+          sent: false,
+          provider: "resend",
+          to: toEmail,
+          error: `Resend (${res.status}) : ${errBody.slice(0, 220)}`,
+        };
       }
+      return { sent: true, provider: "resend", to: toEmail };
     }
+
+    return { sent: false, to: toEmail, error: "Aucun fournisseur email actif." };
   } catch (err) {
     logger.warn({ err }, "Erreur lors de l'envoi de la notification email candidature");
+    return {
+      sent: false,
+      to: toEmail,
+      error: err instanceof Error ? err.message : "Erreur réseau lors de l'envoi email.",
+    };
   }
 }

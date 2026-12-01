@@ -17,6 +17,7 @@ import {
   XCircle,
   HelpCircle,
   Filter,
+  Mail,
 } from "lucide-react";
 import type { Candidate, CandidateStatus } from "@/lib/candidates-store";
 import {
@@ -30,6 +31,7 @@ import {
   updateCandidateStatusAction,
   updateCandidateNotesAction,
   deleteCandidateAction,
+  testRecruitmentEmailAction,
 } from "@/app/actions/recruitment-actions";
 
 interface GymCandidatesTabProps {
@@ -87,6 +89,19 @@ export default function GymCandidatesTab({
   const [activeCandidateForNotes, setActiveCandidateForNotes] = useState<Candidate | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
+  const [testingEmail, setTestingEmail] = useState(false);
+
+  const handleTestEmail = async () => {
+    setTestingEmail(true);
+    try {
+      const res = await testRecruitmentEmailAction();
+      showFeedback(res.success ? "success" : "error", res.message);
+    } catch {
+      showFeedback("error", "Erreur lors du test d'envoi email.");
+    } finally {
+      setTestingEmail(false);
+    }
+  };
 
   // Filtrage
   const filteredCandidates = useMemo(() => {
@@ -238,6 +253,16 @@ export default function GymCandidatesTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={testingEmail}
+            onClick={handleTestEmail}
+            className="flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2 text-xs font-bold text-amber-300 hover:bg-amber-400 hover:text-black transition disabled:opacity-50"
+          >
+            <Mail size={13} />
+            <span>{testingEmail ? "Test en cours..." : "Tester l'envoi email"}</span>
+          </button>
+
           <Link
             href="/recrutement"
             target="_blank"
