@@ -29,7 +29,8 @@ alter table public.admin_whitelist enable row level security;
 insert into public.admin_whitelist (email, role)
 values 
     ('sambafitnessadmin@gmail.com', 'super_admin'),
-    ('smarieme589@gmail.com', 'super_admin')
+    ('smarieme589@gmail.com', 'super_admin'),
+    ('sambafitness5@gmail.com', 'super_admin')
 on conflict (email) do update set role = excluded.role;
 
 -- Nettoyage préventif des valeurs NULL dans auth.users si un script antérieur en a injecté

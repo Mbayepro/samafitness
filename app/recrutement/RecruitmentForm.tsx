@@ -143,7 +143,7 @@ export default function RecruitmentForm() {
               <span>Campagne officielle de Recrutement</span>
             </div>
             <h2 className="font-sport text-3xl uppercase tracking-wider text-white sm:text-4xl">
-              Période de candidature : du 1er au 20 novembre 2026
+              Période de candidature : du 1er au 20 décembre 2026
             </h2>
             <div className="flex flex-wrap items-center gap-4 text-xs text-white/70">
               <span className="flex items-center gap-1.5">
@@ -152,7 +152,7 @@ export default function RecruitmentForm() {
               </span>
               <span className="flex items-center gap-1.5">
                 <Clock size={13} className="text-amber-400" />
-                <span>Date limite stricte : 20 novembre 2026 à 23h59</span>
+                <span>Date limite stricte : 20 décembre 2026 à 23h59</span>
               </span>
             </div>
           </div>

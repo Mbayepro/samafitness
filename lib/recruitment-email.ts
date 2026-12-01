@@ -1,0 +1,183 @@
+import { logger } from "@/lib/logger";
+import type { Candidate } from "@/lib/candidates-store";
+
+const DEFAULT_RECIPIENT = "sambafitness5@gmail.com";
+const DEFAULT_SENDER = "recrutementsambafitness@gmail.com";
+
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function extractBase64Attachment(
+  cvUrl?: string | null,
+  cvFilename?: string | null
+): { filename: string; base64Content: string; mimeType: string } | null {
+  if (!cvUrl || !cvUrl.startsWith("data:")) return null;
+  const match = cvUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) return null;
+  return {
+    mimeType: match[1],
+    base64Content: match[2],
+    filename: cvFilename || "cv_candidat.pdf",
+  };
+}
+
+/**
+ * Envoie une notification email automatique (avec CV en pièce jointe) vers sambafitness5@gmail.com
+ * dès qu'une candidature est soumise, si BREVO_API_KEY ou RESEND_API_KEY est configurée.
+ */
+export async function sendCandidateNotificationEmail(candidate: Candidate): Promise<void> {
+  const toEmail = process.env.RECRUITMENT_TO_EMAIL || DEFAULT_RECIPIENT;
+  const brevoKey = process.env.BREVO_API_KEY?.trim();
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+
+  if (!brevoKey && !resendKey) {
+    return;
+  }
+
+  const subject = `[Candidature Samba Fitness] ${candidate.position_label} — ${candidate.full_name}`;
+  const attachment = extractBase64Attachment(candidate.cv_url, candidate.cv_filename);
+  const cleanWa = (candidate.whatsapp || candidate.phone).replace(/[^0-9]/g, "");
+  const waHref = cleanWa.startsWith("221") ? `https://wa.me/${cleanWa}` : `https://wa.me/221${cleanWa}`;
+
+  const htmlContent = `
+    <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; background: #0f0f12; color: #f4f4f5; padding: 28px; border-radius: 16px; border: 1px solid #27272a;">
+      <div style="border-bottom: 1px solid #27272a; padding-bottom: 16px; margin-bottom: 20px;">
+        <span style="display: inline-block; background: #a3e635; color: #09090b; font-weight: 900; font-size: 11px; padding: 4px 10px; border-radius: 999px; text-transform: uppercase;">
+          Nouvelle Candidature • Samba Fitness Ndioum
+        </span>
+        <h2 style="margin: 12px 0 4px; color: #ffffff; font-size: 22px;">
+          ${escapeHtml(candidate.full_name)} — ${escapeHtml(candidate.position_label)}
+        </h2>
+        <p style="margin: 0; color: #a1a1aa; font-size: 13px;">
+          Reçue le ${new Date(candidate.created_at).toLocaleString("fr-FR")}
+        </p>
+      </div>
+
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+        <tr>
+          <td style="padding: 8px 0; color: #a1a1aa; width: 150px;">Poste visé :</td>
+          <td style="padding: 8px 0; color: #bef264; font-weight: bold;">${escapeHtml(candidate.position_label)}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #a1a1aa;">Téléphone :</td>
+          <td style="padding: 8px 0; color: #ffffff; font-weight: bold;">${escapeHtml(candidate.phone)}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #a1a1aa;">WhatsApp :</td>
+          <td style="padding: 8px 0;"><a href="${waHref}" style="color: #34d399; font-weight: bold;">${escapeHtml(candidate.whatsapp || candidate.phone)} (Ouvrir WhatsApp)</a></td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #a1a1aa;">Email candidat :</td>
+          <td style="padding: 8px 0; color: #ffffff;">${escapeHtml(candidate.email || "Non renseigné")}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #a1a1aa;">Ville / Quartier :</td>
+          <td style="padding: 8px 0; color: #ffffff;">${escapeHtml(candidate.city)}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #a1a1aa;">Expérience :</td>
+          <td style="padding: 8px 0; color: #ffffff;">${escapeHtml(candidate.experience)}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #a1a1aa;">Disponibilité :</td>
+          <td style="padding: 8px 0; color: #ffffff;">${escapeHtml(candidate.availability)}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #a1a1aa;">CV joint :</td>
+          <td style="padding: 8px 0; color: #fcd34d; font-weight: bold;">
+            ${attachment ? `Oui (${escapeHtml(attachment.filename)} en pièce jointe)` : "Aucun fichier joint"}
+          </td>
+        </tr>
+      </table>
+
+      ${
+        candidate.message
+          ? `<div style="margin-top: 18px; padding: 14px; background: #18181b; border-radius: 10px; border: 1px solid #27272a;">
+              <p style="margin: 0 0 6px; font-size: 12px; color: #a1a1aa; text-transform: uppercase; font-weight: bold;">Motivation / Message :</p>
+              <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #e4e4e7; white-space: pre-wrap;">${escapeHtml(candidate.message)}</p>
+            </div>`
+          : ""
+      }
+    </div>
+  `;
+
+  try {
+    // Priorité 1 : Brevo (fonctionne sans nom de domaine vers n'importe quel destinataire, ex: sambafitness5@gmail.com)
+    if (brevoKey) {
+      const senderEmail = process.env.BREVO_SENDER_EMAIL?.trim() || DEFAULT_SENDER;
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoKey,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: "SAMBA FITNESS Recrutement", email: senderEmail },
+          to: [{ email: toEmail, name: "SAMBA FITNESS" }],
+          ...(candidate.email ? { replyTo: { email: candidate.email, name: candidate.full_name } } : {}),
+          subject,
+          htmlContent,
+          ...(attachment
+            ? {
+                attachment: [
+                  {
+                    name: attachment.filename,
+                    content: attachment.base64Content,
+                  },
+                ],
+              }
+            : {}),
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text();
+        logger.warn({ status: res.status, errBody }, "Échec envoi email candidature via Brevo");
+      }
+      return;
+    }
+
+    // Priorité 2 : Resend
+    if (resendKey) {
+      const fromAddress =
+        process.env.RESEND_FROM_EMAIL?.trim() || "SAMBA FITNESS Recrutement <onboarding@resend.dev>";
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: [toEmail],
+          ...(candidate.email ? { reply_to: candidate.email } : {}),
+          subject,
+          html: htmlContent,
+          ...(attachment
+            ? {
+                attachments: [
+                  {
+                    filename: attachment.filename,
+                    content: attachment.base64Content,
+                  },
+                ],
+              }
+            : {}),
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text();
+        logger.warn({ status: res.status, errBody }, "Échec envoi email candidature via Resend");
+      }
+    }
+  } catch (err) {
+    logger.warn({ err }, "Erreur lors de l'envoi de la notification email candidature");
+  }
+}

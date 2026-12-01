@@ -29,10 +29,20 @@ export async function getSiteContent(): Promise<SiteContentType> {
   });
 
   if (remoteSettings) {
+    const mergedContact = {
+      ...SITE_DATA.contact,
+      ...(localOverrides?.contact || {}),
+      ...(remoteSettings.contact || {}),
+    };
+    if (mergedContact.email === "smarieme589@gmail.com") {
+      mergedContact.email = SITE_DATA.contact.email;
+    }
+
     return {
       ...SITE_DATA,
       ...localOverrides,
       ...remoteSettings,
+      contact: mergedContact,
       shop: {
         ...SITE_DATA.shop,
         ...(localOverrides?.shop || {}),

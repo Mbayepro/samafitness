@@ -233,7 +233,7 @@ export default function GymCandidatesTab({
             </span>
           </div>
           <p className="text-xs text-white/50">
-            Campagne du 1er au 20 novembre 2026 • Formulaire natif en ligne Samba Fitness.
+            Campagne du 1er au 20 décembre 2026 • Formulaire natif en ligne Samba Fitness.
           </p>
         </div>
 

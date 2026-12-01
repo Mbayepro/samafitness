@@ -20,10 +20,16 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const resolvedSiteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "https://sambafitness.vercel.app");
+
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://sambafitness.vercel.app"
-  ),
+  metadataBase: new URL(resolvedSiteUrl),
   title: "SAMBAFITNESS | Salle de sport à Ndioum, Sénégal",
   description:
     "SAMBAFITNESS, salle de sport à Ndioum sur la route nationale, en face de la mairie : musculation, cardio, cross-training, boxe et cours collectifs. Rejoignez-nous ! Tél : +221 78 957 35 53.",

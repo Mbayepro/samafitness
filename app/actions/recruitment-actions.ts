@@ -14,6 +14,7 @@ import {
 } from "@/lib/candidates-store";
 import { candidateSchema } from "@/lib/validations/gym";
 import { getAdminContext } from "@/lib/auth/admin";
+import { sendCandidateNotificationEmail } from "@/lib/recruitment-email";
 
 export interface ApplicationFormState {
   success: boolean;
@@ -22,8 +23,8 @@ export interface ApplicationFormState {
   errors?: Partial<Record<string, string>>;
 }
 
-// Date limite stricte : 20 Novembre 2026 à 23h59:59 (Heure de Dakar, UTC)
-const RECRUITMENT_DEADLINE = new Date("2026-11-20T23:59:59Z");
+// Date limite stricte : 20 Décembre 2026 à 23h59:59 (Heure de Dakar, UTC)
+const RECRUITMENT_DEADLINE = new Date("2026-12-20T23:59:59Z");
 
 export async function submitApplicationAction(
   _prevState: ApplicationFormState,
@@ -35,7 +36,7 @@ export async function submitApplicationAction(
     return {
       success: false,
       message:
-        "La période de candidature pour cet appel s'est achevée le 20 novembre 2026. Les candidatures reçues après la date limite ne peuvent plus être prises en compte.",
+        "La période de candidature pour cet appel s'est achevée le 20 décembre 2026. Les candidatures reçues après la date limite ne peuvent plus être prises en compte.",
     };
   }
 
@@ -164,6 +165,9 @@ export async function submitApplicationAction(
       cv_url,
       cv_filename,
     });
+
+    // Notification email automatique (avec CV en pièce jointe) si configurée
+    await sendCandidateNotificationEmail(saved);
 
     return {
       success: true,

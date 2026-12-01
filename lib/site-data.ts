@@ -123,7 +123,7 @@ export interface SocialLink {
 
 const PHONE_DISPLAY = "+221 78 957 35 53";
 const PHONE_TEL = "+221789573553";
-const EMAIL = "smarieme589@gmail.com";
+const EMAIL = "sambafitness5@gmail.com";
 const ADDRESS = "Route nationale, en face de la mairie";
 const CITY = "Ndioum";
 const HOURS_TEXT = "Horaires : appelez-nous";
