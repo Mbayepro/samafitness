@@ -1,10 +1,23 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { Briefcase, ArrowRight, Calendar, Users, Dumbbell } from "lucide-react";
+import { isRecruitmentOpen } from "@/lib/recruitment-config";
 
 export default function RecruitmentBanner() {
+  const [isOpen, setIsOpen] = useState(true);
+
+  useEffect(() => {
+    if (!isRecruitmentOpen()) {
+      setIsOpen(false);
+    }
+  }, []);
+
+  if (!isOpen) {
+    return null;
+  }
   const positions = [
     { label: "Coach Sportif", icon: Dumbbell },
     { label: "Gestionnaire", icon: Briefcase },

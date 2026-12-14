@@ -214,3 +214,98 @@ export async function sendCandidateNotificationEmail(
     };
   }
 }
+
+/**
+ * Envoie un accusé de réception professionnel au candidat s'il a renseigné son adresse email
+ * et que BREVO_API_KEY est configurée.
+ */
+export async function sendCandidateConfirmationEmail(candidate: Candidate): Promise<boolean> {
+  const candidateEmail = candidate.email?.trim();
+  const brevoKey = process.env.BREVO_API_KEY?.trim();
+
+  if (!candidateEmail || !brevoKey) {
+    return false;
+  }
+
+  const senderEmail = process.env.BREVO_SENDER_EMAIL?.trim() || DEFAULT_SENDER;
+  const replyToEmail = process.env.RECRUITMENT_TO_EMAIL?.trim() || DEFAULT_RECIPIENT;
+  const subject = `Accusé de réception — Candidature ${candidate.position_label} (SAMBA FITNESS)`;
+
+  const htmlContent = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0f0f12; color: #f4f4f5; padding: 30px; border-radius: 16px; border: 1px solid #27272a;">
+      <div style="border-bottom: 1px solid #27272a; padding-bottom: 16px; margin-bottom: 22px;">
+        <div style="font-size: 22px; font-weight: 900; letter-spacing: 1px;">
+          <span style="color: #ffffff;">SAMBA</span>
+          <span style="color: #a3e635;">FITNESS</span>
+        </div>
+        <p style="margin: 4px 0 0; color: #a1a1aa; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">
+          Salle de sport • Ndioum, Sénégal
+        </p>
+      </div>
+
+      <h2 style="margin: 0 0 14px; color: #ffffff; font-size: 20px;">
+        Bonjour ${escapeHtml(candidate.full_name)},
+      </h2>
+
+      <p style="margin: 0 0 14px; color: #e4e4e7; font-size: 14px; line-height: 1.6;">
+        Nous vous confirmons la bonne réception de votre candidature pour le poste de
+        <strong style="color: #bef264;">${escapeHtml(candidate.position_label)}</strong>
+        au sein de <strong>SAMBA FITNESS Ndioum</strong>.
+      </p>
+
+      <div style="margin: 20px 0; padding: 16px; background: #18181b; border-radius: 12px; border: 1px solid #27272a; font-size: 13px; color: #d4d4d8;">
+        <p style="margin: 0 0 6px;"><strong>Récapitulatif de votre dossier :</strong></p>
+        <p style="margin: 4px 0;">• Poste visé : <strong style="color: #bef264;">${escapeHtml(candidate.position_label)}</strong></p>
+        <p style="margin: 4px 0;">• Téléphone de contact : <strong>${escapeHtml(candidate.phone)}</strong></p>
+        <p style="margin: 4px 0;">• Disponibilité : ${escapeHtml(candidate.availability)}</p>
+        <p style="margin: 4px 0;">• CV joint : ${
+          candidate.cv_filename
+            ? `<strong style="color: #a3e635;">Oui (${escapeHtml(candidate.cv_filename)})</strong>`
+            : "Non joint"
+        }</p>
+      </div>
+
+      <p style="margin: 0 0 16px; color: #d4d4d8; font-size: 14px; line-height: 1.6;">
+        Notre équipe examine attentivement chaque dossier reçu pendant la campagne (du 1er au 20 décembre 2026). Si votre profil est présélectionné pour un entretien, nous vous recontacterons directement par téléphone ou WhatsApp.
+      </p>
+
+      <p style="margin: 0; color: #e4e4e7; font-size: 14px;">
+        Merci pour l'intérêt que vous portez à <strong>SAMBA FITNESS</strong> !
+      </p>
+
+      <div style="margin-top: 26px; padding-top: 16px; border-top: 1px solid #27272a; font-size: 12px; color: #a1a1aa; line-height: 1.5;">
+        <strong>SAMBA FITNESS Ndioum</strong><br />
+        Route nationale, en face de la mairie • Ndioum, Sénégal<br />
+        Tél / WhatsApp : +221 78 957 35 53 • Email : ${escapeHtml(replyToEmail)}
+      </div>
+    </div>
+  `;
+
+  try {
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: "SAMBA FITNESS Ndioum", email: senderEmail },
+        to: [{ email: candidateEmail, name: candidate.full_name }],
+        replyTo: { email: replyToEmail, name: "SAMBA FITNESS" },
+        subject,
+        htmlContent,
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text();
+      logger.warn({ status: res.status, errBody }, "Échec envoi accusé de réception candidat via Brevo");
+      return false;
+    }
+    return true;
+  } catch (err) {
+    logger.warn({ err }, "Erreur lors de l'envoi de l'accusé de réception au candidat");
+    return false;
+  }
+}

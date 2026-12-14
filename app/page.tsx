@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import BandeauMarquee from "@/components/BandeauMarquee";
@@ -14,17 +15,20 @@ import Footer from "@/components/Footer";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import { getSiteContent } from "@/lib/content-store";
 import { SiteProvider } from "@/lib/site-context";
+import { isRecruitmentOpen } from "@/lib/recruitment-config";
 
 export const instant = false;
 
 export default async function Home() {
+  await connection();
   const content = await getSiteContent();
+  const recruitmentOpen = isRecruitmentOpen();
 
   return (
     <SiteProvider content={content}>
       <main className="min-h-screen bg-[#080808] text-white selection:bg-lime-400 selection:text-black">
         {/* Navigation Header */}
-        <Navbar />
+        <Navbar recruitmentOpen={recruitmentOpen} />
 
         {/* Hero Section with location bar */}
         <Hero />
@@ -32,8 +36,8 @@ export default async function Home() {
         {/* Continuous athletic ticker band */}
         <BandeauMarquee />
 
-        {/* Campagne officielle de Recrutement (1-20 Déc 2026) */}
-        <RecruitmentBanner />
+        {/* Campagne officielle de Recrutement (masquée automatiquement après le 20 Déc 2026) */}
+        {recruitmentOpen && <RecruitmentBanner />}
 
         {/* Nos Services (Musculation, Cardio, Cross, Combat, Cours collectifs) */}
         <Services />

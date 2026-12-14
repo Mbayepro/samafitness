@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSiteData } from "@/lib/site-context";
 
 export default function Footer() {
@@ -79,13 +80,13 @@ export default function Footer() {
           <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-5">
             {/* Brand Info */}
             <div className="lg:col-span-2">
-              <a
-                href="#accueil"
+              <Link
+                href="/#accueil"
                 className="inline-flex items-center gap-1 text-3xl font-black tracking-tight"
               >
                 <span>{SITE_DATA.brand.shortName}</span>
                 <span className="text-lime-400">{SITE_DATA.brand.accentName}</span>
-              </a>
+              </Link>
               <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/60">
                 {SITE_DATA.brand.description}
               </p>
@@ -116,34 +117,34 @@ export default function Footer() {
               </p>
               <ul className="space-y-2.5 text-sm text-white/70">
                 <li>
-                  <a href="#accueil" className="transition-colors hover:text-lime-400">
+                  <Link href="/#accueil" className="transition-colors hover:text-lime-400">
                     Accueil
-                  </a>
+                  </Link>
                 </li>
                 <li>
-                  <a href="#services" className="transition-colors hover:text-lime-400">
+                  <Link href="/#services" className="transition-colors hover:text-lime-400">
                     Nos services
-                  </a>
+                  </Link>
                 </li>
                 <li>
-                  <a href="#salles" className="transition-colors hover:text-lime-400">
+                  <Link href="/#salles" className="transition-colors hover:text-lime-400">
                     Nous trouver
-                  </a>
+                  </Link>
                 </li>
                 <li>
-                  <a href="#tarifs" className="transition-colors hover:text-lime-400">
+                  <Link href="/#tarifs" className="transition-colors hover:text-lime-400">
                     Formules
-                  </a>
+                  </Link>
                 </li>
                 <li>
-                  <a href="#coachs" className="transition-colors hover:text-lime-400">
+                  <Link href="/#coachs" className="transition-colors hover:text-lime-400">
                     Notre coach
-                  </a>
+                  </Link>
                 </li>
                 <li>
-                  <a href="#faq" className="transition-colors hover:text-lime-400">
+                  <Link href="/#faq" className="transition-colors hover:text-lime-400">
                     FAQ
-                  </a>
+                  </Link>
                 </li>
               </ul>
             </div>
@@ -196,12 +197,12 @@ export default function Footer() {
                 </li>
                 <li className="text-xs text-white/50">{SITE_DATA.contact.mainCity}</li>
                 <li className="pt-3">
-                  <a
-                    href="#rejoindre"
+                  <Link
+                    href="/#rejoindre"
                     className="inline-block rounded-full bg-lime-400 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-black hover:bg-lime-300 transition"
                   >
                     Nous rejoindre →
-                  </a>
+                  </Link>
                 </li>
               </ul>
             </div>
@@ -210,16 +211,16 @@ export default function Footer() {
           {/* Bottom bar */}
           <div className="mt-16 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-8 text-xs text-white/40 md:flex-row">
             <p>© {currentYear} {SITE_DATA.brand.name}. Tous droits réservés.</p>
-            <div className="flex gap-6">
-              <a href="#accueil" className="transition hover:text-white/80">
+            <div className="flex flex-wrap items-center justify-center gap-6">
+              <Link href="/mentions-legales" className="transition hover:text-white/80">
                 Mentions Légales
-              </a>
-              <a href="#accueil" className="transition hover:text-white/80">
+              </Link>
+              <Link href="/confidentialite" className="transition hover:text-white/80">
                 Politique de Confidentialité
-              </a>
-              <a href="/admin" className="transition hover:text-lime-400 font-medium">
+              </Link>
+              <Link href="/admin" className="transition hover:text-lime-400 font-medium">
                 Espace Admin
-              </a>
+              </Link>
             </div>
           </div>
         </div>

@@ -325,11 +325,15 @@ export default function Contact() {
                     </motion.button>
                   </div>
 
-                  <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-white/40">
-                    <svg className="h-3.5 w-3.5 text-lime-400/70" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                    </svg>
-                    <span>Vos données sont strictement confidentielles et ne seront jamais partagées à des tiers.</span>
+                  <p className="text-center text-[11px] leading-relaxed text-white/45">
+                    Vos données sont traitées par SAMBA FITNESS uniquement pour vous recontacter, dans le respect de la Loi n° 2008-12. Consultez notre{" "}
+                    <a
+                      href="/confidentialite"
+                      className="text-lime-400/90 underline hover:text-lime-300"
+                    >
+                      Politique de Confidentialité
+                    </a>
+                    .
                   </p>
                 </form>
               )}

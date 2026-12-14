@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminServiceClient } from "@/lib/supabase/server";
 import { createJsonFileStore, mergeById, runSupabase } from "@/lib/sync-store";
 import { logger } from "@/lib/logger";
 import type { JobPosition } from "@/lib/validations/gym";
@@ -20,10 +20,60 @@ export interface Candidate {
   message?: string | null;
   cv_url?: string | null;
   cv_filename?: string | null;
+  has_cv?: boolean;
   status: CandidateStatus;
   notes?: string | null;
   created_at: string;
   updated_at?: string;
+}
+
+const CV_STORAGE_BUCKET = "candidate-cvs";
+const CV_STORAGE_PREFIX = "storage:";
+
+/**
+ * Téléverse le fichier CV dans un bucket privé Supabase Storage si SUPABASE_SERVICE_ROLE_KEY
+ * est disponible, afin de ne pas alourdir la base de données PostgreSQL.
+ */
+export async function uploadCandidateCvToStorage(
+  buffer: Buffer,
+  filename: string,
+  mimeType: string
+): Promise<string | null> {
+  const adminSupabase = createAdminServiceClient();
+  if (!adminSupabase) return null;
+
+  try {
+    const { data: buckets } = await adminSupabase.storage.listBuckets();
+    const exists = buckets?.some((b) => b.name === CV_STORAGE_BUCKET);
+    if (!exists) {
+      await adminSupabase.storage.createBucket(CV_STORAGE_BUCKET, {
+        public: false,
+        fileSizeLimit: 4 * 1024 * 1024,
+      });
+    }
+
+    const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const objectPath = `${new Date().getFullYear()}/${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2, 7)}_${safeName}`;
+
+    const { error } = await adminSupabase.storage
+      .from(CV_STORAGE_BUCKET)
+      .upload(objectPath, buffer, {
+        contentType: mimeType,
+        upsert: false,
+      });
+
+    if (error) {
+      logger.warn({ error }, "Échec upload CV vers Supabase Storage, repli base64");
+      return null;
+    }
+
+    return `${CV_STORAGE_PREFIX}${objectPath}`;
+  } catch (err) {
+    logger.warn({ err }, "Erreur Supabase Storage CV, repli base64");
+    return null;
+  }
 }
 
 const candidatesFileStore = createJsonFileStore<Candidate[]>({
@@ -72,13 +122,26 @@ function parseCandidateFromLead(row: {
   };
 }
 
+function toLightweightCandidate(c: Candidate): Candidate {
+  return {
+    ...c,
+    has_cv: Boolean(c.has_cv || c.cv_filename || c.cv_url),
+    cv_url: null,
+  };
+}
+
 export async function getCandidates(): Promise<Candidate[]> {
   const localCandidates = candidatesFileStore.read();
 
   const remoteCandidates = await runSupabase("getCandidates", async () => {
     const supabase = await createClient();
     const [{ data: jobApps, error: jobErr }, { data: leadRows }] = await Promise.all([
-      supabase.from("job_applications").select("*").order("created_at", { ascending: false }),
+      supabase
+        .from("job_applications")
+        .select(
+          "id, full_name, phone, whatsapp, email, position, position_label, city, experience, availability, message, cv_filename, status, notes, created_at, updated_at"
+        )
+        .order("created_at", { ascending: false }),
       supabase
         .from("leads")
         .select("*")
@@ -87,22 +150,108 @@ export async function getCandidates(): Promise<Candidate[]> {
     ]);
 
     const fromJobTable: Candidate[] =
-      !jobErr && Array.isArray(jobApps) ? (jobApps as Candidate[]) : [];
+      !jobErr && Array.isArray(jobApps)
+        ? (jobApps as Candidate[]).map(toLightweightCandidate)
+        : [];
     const fromLeadsFallback: Candidate[] = Array.isArray(leadRows)
       ? leadRows
           .map(parseCandidateFromLead)
           .filter((c): c is Candidate => c !== null)
+          .map(toLightweightCandidate)
       : [];
 
     if (jobErr && !Array.isArray(leadRows)) return null;
     return mergeById(fromJobTable, fromLeadsFallback);
   });
 
-  const all = remoteCandidates ? mergeById(remoteCandidates, localCandidates) : localCandidates;
+  const all = remoteCandidates
+    ? mergeById(remoteCandidates, localCandidates.map(toLightweightCandidate))
+    : localCandidates.map(toLightweightCandidate);
 
   return all.sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );
+}
+
+/**
+ * Récupère à la demande le CV d'un seul candidat (URL signée Supabase Storage ou data URL)
+ * afin d'éviter de charger tous les CV lors de l'ouverture du tableau de bord Admin.
+ */
+export async function getCandidateCvById(
+  id: string
+): Promise<{ cv_url: string; cv_filename: string } | null> {
+  let rawUrl: string | null | undefined = null;
+  let filename: string | null | undefined = null;
+
+  const remote = await runSupabase("getCandidateCvById", async () => {
+    const supabase = await createClient();
+    const { data: jobRow, error } = await supabase
+      .from("job_applications")
+      .select("cv_url, cv_filename, full_name")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (!error && jobRow?.cv_url) {
+      return {
+        cv_url: jobRow.cv_url as string,
+        cv_filename: (jobRow.cv_filename as string) || `cv_${jobRow.full_name || id}.pdf`,
+      };
+    }
+
+    const { data: leadRow } = await supabase
+      .from("leads")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (leadRow) {
+      const parsed = parseCandidateFromLead(leadRow);
+      if (parsed?.cv_url) {
+        return {
+          cv_url: parsed.cv_url,
+          cv_filename: parsed.cv_filename || `cv_${parsed.full_name}.pdf`,
+        };
+      }
+    }
+    return null;
+  });
+
+  if (remote) {
+    rawUrl = remote.cv_url;
+    filename = remote.cv_filename;
+  } else {
+    const localFound = candidatesFileStore.read().find((c) => c.id === id);
+    if (localFound?.cv_url) {
+      rawUrl = localFound.cv_url;
+      filename = localFound.cv_filename || `cv_${localFound.full_name}.pdf`;
+    }
+  }
+
+  if (!rawUrl) return null;
+
+  if (rawUrl.startsWith(CV_STORAGE_PREFIX)) {
+    const objectPath = rawUrl.slice(CV_STORAGE_PREFIX.length);
+    const adminSupabase = createAdminServiceClient();
+    if (adminSupabase) {
+      const { data: signed } = await adminSupabase.storage
+        .from(CV_STORAGE_BUCKET)
+        .createSignedUrl(objectPath, 300, {
+          download: filename || true,
+        });
+      if (signed?.signedUrl) {
+        return {
+          cv_url: signed.signedUrl,
+          cv_filename: filename || "cv_candidat.pdf",
+        };
+      }
+    }
+    return null;
+  }
+
+  return {
+    cv_url: rawUrl,
+    cv_filename: filename || "cv_candidat.pdf",
+  };
 }
 
 export async function saveCandidate(
@@ -257,11 +406,35 @@ export async function updateCandidateNotes(
 
 export async function deleteCandidate(id: string): Promise<boolean> {
   const list = candidatesFileStore.read();
+  const localItem = list.find((c) => c.id === id);
   const filtered = list.filter((c) => c.id !== id);
   candidatesFileStore.write(filtered);
 
   await runSupabase("deleteCandidate", async () => {
     const supabase = await createClient();
+    let storagePath: string | null =
+      localItem?.cv_url?.startsWith(CV_STORAGE_PREFIX)
+        ? localItem.cv_url.slice(CV_STORAGE_PREFIX.length)
+        : null;
+
+    if (!storagePath) {
+      const { data: jobRow } = await supabase
+        .from("job_applications")
+        .select("cv_url")
+        .eq("id", id)
+        .maybeSingle();
+      if (jobRow?.cv_url && String(jobRow.cv_url).startsWith(CV_STORAGE_PREFIX)) {
+        storagePath = String(jobRow.cv_url).slice(CV_STORAGE_PREFIX.length);
+      }
+    }
+
+    if (storagePath) {
+      const adminSupabase = createAdminServiceClient();
+      if (adminSupabase) {
+        await adminSupabase.storage.from(CV_STORAGE_BUCKET).remove([storagePath]);
+      }
+    }
+
     await Promise.all([
       supabase.from("job_applications").delete().eq("id", id),
       supabase.from("leads").delete().eq("id", id),

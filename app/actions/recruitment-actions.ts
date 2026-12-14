@@ -6,6 +6,8 @@ import { checkRateLimit, getClientIp, RATE_LIMITS, rateLimitMessage } from "@/li
 import {
   saveCandidate,
   getCandidates,
+  getCandidateCvById,
+  uploadCandidateCvToStorage,
   updateCandidateStatus,
   updateCandidateNotes,
   deleteCandidate,
@@ -14,7 +16,11 @@ import {
 } from "@/lib/candidates-store";
 import { candidateSchema } from "@/lib/validations/gym";
 import { getAdminContext } from "@/lib/auth/admin";
-import { sendCandidateNotificationEmail } from "@/lib/recruitment-email";
+import {
+  sendCandidateNotificationEmail,
+  sendCandidateConfirmationEmail,
+} from "@/lib/recruitment-email";
+import { isRecruitmentOpen } from "@/lib/recruitment-config";
 
 export interface ApplicationFormState {
   success: boolean;
@@ -23,16 +29,12 @@ export interface ApplicationFormState {
   errors?: Partial<Record<string, string>>;
 }
 
-// Date limite stricte : 20 Décembre 2026 à 23h59:59 (Heure de Dakar, UTC)
-const RECRUITMENT_DEADLINE = new Date("2026-12-20T23:59:59Z");
-
 export async function submitApplicationAction(
   _prevState: ApplicationFormState,
   formData: FormData
 ): Promise<ApplicationFormState> {
-  // 1. Vérification de la date limite
-  const now = new Date();
-  if (now.getTime() > RECRUITMENT_DEADLINE.getTime()) {
+  // 1. Vérification de la date limite (20 Décembre 2026 à 23h59:59 UTC)
+  if (!isRecruitmentOpen()) {
     return {
       success: false,
       message:
@@ -65,7 +67,21 @@ export async function submitApplicationAction(
     };
   }
 
-  // 4. Extraction des champs
+  // 4. Vérification du consentement explicite (Loi n° 2008-12 sur les données personnelles)
+  const consentPrivacy = formData.get("consent_privacy");
+  if (!consentPrivacy) {
+    return {
+      success: false,
+      message:
+        "Veuillez cocher la case d'acceptation de la Politique de Confidentialité pour transmettre votre dossier.",
+      errors: {
+        consent_privacy:
+          "Votre consentement est requis pour le traitement de votre candidature et de votre CV.",
+      },
+    };
+  }
+
+  // 5. Extraction des champs
   const full_name = (formData.get("full_name") as string)?.trim();
   const phone = (formData.get("phone") as string)?.trim();
   const whatsapp = (formData.get("whatsapp") as string)?.trim() || phone;
@@ -106,8 +122,9 @@ export async function submitApplicationAction(
 
   const validData = parseResult.data;
 
-  // 6. Traitement du fichier CV
+  // 6. Traitement du fichier CV (stockage prioritaire dans Supabase Storage privé)
   let cv_url: string | null = null;
+  let inlineEmailDataUrl: string | null = null;
   let cv_filename: string | null = null;
 
   const cvFile = formData.get("cv_file") as File | null;
@@ -142,9 +159,14 @@ export async function submitApplicationAction(
 
     try {
       const arrayBuffer = await cvFile.arrayBuffer();
-      const base64 = Buffer.from(arrayBuffer).toString("base64");
-      cv_url = `data:${cvFile.type};base64,${base64}`;
+      const buffer = Buffer.from(arrayBuffer);
+      const base64 = buffer.toString("base64");
+      inlineEmailDataUrl = `data:${cvFile.type};base64,${base64}`;
       cv_filename = cvFile.name || "cv_candidat.pdf";
+
+      // Tentative d'enregistrement dans Supabase Storage privé (léger en base)
+      const storageRef = await uploadCandidateCvToStorage(buffer, cv_filename, cvFile.type);
+      cv_url = storageRef || inlineEmailDataUrl;
     } catch (err) {
       logger.error({ err }, "Erreur conversion fichier CV");
     }
@@ -166,14 +188,22 @@ export async function submitApplicationAction(
       cv_filename,
     });
 
-    // Notification email automatique (avec CV en pièce jointe) si configurée
-    await sendCandidateNotificationEmail(saved);
+    // Notification email automatique vers l'admin (+ pièce jointe CV) et accusé de réception au candidat
+    const candidateForEmail: Candidate = {
+      ...saved,
+      cv_url: inlineEmailDataUrl || saved.cv_url,
+    };
+    await Promise.allSettled([
+      sendCandidateNotificationEmail(candidateForEmail),
+      sendCandidateConfirmationEmail(candidateForEmail),
+    ]);
 
     return {
       success: true,
       candidateId: saved.id,
-      message:
-        "Votre candidature a été transmise avec succès ! L'équipe SAMBA FITNESS examinera attentivement votre profil et vous recontactera.",
+      message: validData.email
+        ? `Votre candidature a été transmise avec succès ! Un accusé de réception vient également d'être envoyé à ${validData.email}.`
+        : "Votre candidature a été transmise avec succès ! L'équipe SAMBA FITNESS examinera attentivement votre profil et vous recontactera.",
     };
   } catch (err) {
     logger.error({ err }, "Erreur enregistrement candidature");
@@ -299,5 +329,32 @@ export async function testRecruitmentEmailAction(): Promise<{
     success: false,
     message: res.error || `Échec d'envoi vers ${res.to}.`,
   };
+}
+
+export async function downloadCandidateCvAction(id: string): Promise<{
+  success: boolean;
+  cv_url?: string;
+  cv_filename?: string;
+  error?: string;
+}> {
+  const admin = await getAdminContext();
+  if (!admin) {
+    return { success: false, error: "Accès non autorisé." };
+  }
+
+  try {
+    const cv = await getCandidateCvById(id);
+    if (!cv) {
+      return { success: false, error: "Aucun CV trouvé pour cette candidature." };
+    }
+    return {
+      success: true,
+      cv_url: cv.cv_url,
+      cv_filename: cv.cv_filename,
+    };
+  } catch (err) {
+    logger.error({ err, id }, "Erreur téléchargement CV candidat");
+    return { success: false, error: "Impossible de récupérer le fichier CV." };
+  }
 }
 

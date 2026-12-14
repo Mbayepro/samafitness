@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowLeft, Phone, Mail, MapPin, Briefcase } from "lucide-react";
 import { getSiteContent } from "@/lib/content-store";
 import { SiteProvider } from "@/lib/site-context";
+import { isRecruitmentOpen } from "@/lib/recruitment-config";
 import RecruitmentForm from "./RecruitmentForm";
 import Footer from "@/components/Footer";
 import WhatsAppButton from "@/components/WhatsAppButton";
@@ -30,7 +32,9 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function RecrutementPage() {
+  await connection();
   const content = await getSiteContent();
+  const recruitmentOpen = isRecruitmentOpen();
 
   return (
     <SiteProvider content={content}>
@@ -76,12 +80,14 @@ export default async function RecrutementPage() {
                 <span>{content.contact.phone}</span>
               </a>
 
-              <a
-                href="#formulaire-candidature"
-                className="rounded-full bg-lime-400 px-5 py-2 text-xs font-black uppercase tracking-wider text-black shadow-lg shadow-lime-400/20 transition hover:bg-lime-300"
-              >
-                Postuler
-              </a>
+              {recruitmentOpen && (
+                <a
+                  href="#formulaire-candidature"
+                  className="rounded-full bg-lime-400 px-5 py-2 text-xs font-black uppercase tracking-wider text-black shadow-lg shadow-lime-400/20 transition hover:bg-lime-300"
+                >
+                  Postuler
+                </a>
+              )}
             </div>
           </div>
         </header>
@@ -135,7 +141,7 @@ export default async function RecrutementPage() {
 
         {/* Contenu principal : Fiches de poste + Formulaire interactif */}
         <div className="mx-auto max-w-7xl px-6 py-16">
-          <RecruitmentForm />
+          <RecruitmentForm recruitmentOpen={recruitmentOpen} />
         </div>
 
         {/* Pied de page */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useActionState, useRef } from "react";
+import { useState, useEffect, useActionState, useRef } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -27,6 +27,7 @@ import {
   JOB_POSITION_LABELS,
   type JobPosition,
 } from "@/lib/validations/gym";
+import { isRecruitmentOpen } from "@/lib/recruitment-config";
 
 const initialState: ApplicationFormState = {
   success: false,
@@ -96,14 +97,51 @@ const JOB_DETAILS: Record<
   },
 };
 
-export default function RecruitmentForm() {
+export default function RecruitmentForm({
+  recruitmentOpen = true,
+}: {
+  recruitmentOpen?: boolean;
+}) {
   const [state, formAction, isPending] = useActionState(
     submitApplicationAction,
     initialState
   );
+  const [isOpen, setIsOpen] = useState(recruitmentOpen);
   const [selectedPosition, setSelectedPosition] = useState<JobPosition>("coach");
   const [fileName, setFileName] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isRecruitmentOpen()) {
+      setIsOpen(false);
+    }
+  }, []);
+
+  if (!isOpen) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-3xl border border-amber-400/30 bg-[#101012] p-8 text-center shadow-2xl sm:p-12">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-amber-400/40 bg-amber-400/10 text-amber-300">
+          <Clock size={32} />
+        </div>
+        <h2 className="font-sport mt-6 text-3xl uppercase tracking-wider text-white sm:text-4xl">
+          Campagne de recrutement clôturée
+        </h2>
+        <p className="mt-4 text-sm leading-relaxed text-white/70 sm:text-base">
+          La période de dépôt des candidatures pour cet appel s&apos;est achevée le{" "}
+          <strong className="text-white">20 décembre 2026</strong>. Nous remercions toutes les personnes ayant postulé.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 rounded-full bg-lime-400 px-7 py-3.5 text-xs font-black uppercase tracking-wider text-black transition hover:bg-lime-300"
+          >
+            <span>Découvrir la salle SAMBA FITNESS</span>
+            <ArrowRight size={15} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -573,6 +611,35 @@ export default function RecruitmentForm() {
               </div>
               {state.errors?.cv_file && (
                 <p className="mt-1.5 text-xs text-red-400">{state.errors.cv_file}</p>
+              )}
+            </div>
+
+            {/* ── CONSENTEMENT DONNÉES PERSONNELLES (LOI N° 2008-12) ── */}
+            <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4">
+              <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-white/75">
+                <input
+                  type="checkbox"
+                  name="consent_privacy"
+                  required
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/30 bg-black accent-lime-400"
+                />
+                <span>
+                  J&apos;accepte que mes informations personnelles et mon CV soient traités par{" "}
+                  <strong className="text-white">SAMBA FITNESS Ndioum</strong> uniquement dans le
+                  cadre de cet appel à candidatures, conformément à la{" "}
+                  <Link
+                    href="/confidentialite"
+                    target="_blank"
+                    className="font-bold text-lime-400 underline hover:text-lime-300"
+                  >
+                    Politique de Confidentialité
+                  </Link>{" "}
+                  (Loi n° 2008-12 sur la protection des données personnelles).{" "}
+                  <span className="text-lime-400">*</span>
+                </span>
+              </label>
+              {state.errors?.consent_privacy && (
+                <p className="mt-2 text-xs text-red-400">{state.errors.consent_privacy}</p>
               )}
             </div>
 

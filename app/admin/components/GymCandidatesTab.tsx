@@ -32,6 +32,7 @@ import {
   updateCandidateNotesAction,
   deleteCandidateAction,
   testRecruitmentEmailAction,
+  downloadCandidateCvAction,
 } from "@/app/actions/recruitment-actions";
 
 interface GymCandidatesTabProps {
@@ -90,6 +91,40 @@ export default function GymCandidatesTab({
   const [noteDraft, setNoteDraft] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
+  const [downloadingCvId, setDownloadingCvId] = useState<string | null>(null);
+
+  const handleDownloadCv = async (candidate: Candidate) => {
+    if (candidate.cv_url) {
+      const link = document.createElement("a");
+      link.href = candidate.cv_url;
+      link.download = candidate.cv_filename || `cv_${candidate.full_name}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
+    setDownloadingCvId(candidate.id);
+    try {
+      const res = await downloadCandidateCvAction(candidate.id);
+      if (!res.success || !res.cv_url) {
+        showFeedback("error", res.error || "Impossible de télécharger le CV.");
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = res.cv_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.download = res.cv_filename || `cv_${candidate.full_name}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch {
+      showFeedback("error", "Erreur réseau lors de la récupération du CV.");
+    } finally {
+      setDownloadingCvId(null);
+    }
+  };
 
   const handleTestEmail = async () => {
     setTestingEmail(true);
@@ -213,7 +248,7 @@ export default function GymCandidatesTab({
       `"${c.experience.replace(/"/g, '""')}"`,
       `"${c.availability.replace(/"/g, '""')}"`,
       `"${STATUS_CONFIG[c.status]?.label || c.status}"`,
-      c.cv_url ? "Oui" : "Non",
+      c.has_cv || c.cv_filename || c.cv_url ? "Oui" : "Non",
       `"${(c.message || "").replace(/"/g, '""')}"`,
       `"${(c.notes || "").replace(/"/g, '""')}"`,
     ]);
@@ -455,16 +490,19 @@ export default function GymCandidatesTab({
                       <span>WhatsApp</span>
                     </a>
 
-                    {/* Télécharger CV si présent */}
-                    {c.cv_url ? (
-                      <a
-                        href={c.cv_url}
-                        download={c.cv_filename || `cv_${c.full_name}.pdf`}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-400/15 px-3 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-400/25 transition"
+                    {/* Télécharger CV à la demande si présent */}
+                    {c.has_cv || c.cv_filename || c.cv_url ? (
+                      <button
+                        type="button"
+                        disabled={downloadingCvId === c.id}
+                        onClick={() => handleDownloadCv(c)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-400/15 px-3 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-400/25 transition disabled:opacity-50"
                       >
                         <FileText size={12} />
-                        <span>Télécharger le CV</span>
-                      </a>
+                        <span>
+                          {downloadingCvId === c.id ? "Chargement du CV..." : "Télécharger le CV"}
+                        </span>
+                      </button>
                     ) : (
                       <span className="text-[11px] text-white/35 italic">
                         Aucun fichier CV joint
