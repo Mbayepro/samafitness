@@ -68,10 +68,10 @@ export default async function ConfidentialitePage() {
           </p>
 
           <div className="mt-12 space-y-8">
-            {/* 1. Responsable du traitement */}
+            {/* 1. Responsable du traitement & Déclaration CDP */}
             <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 sm:p-8">
               <h2 className="text-lg font-black uppercase tracking-wide text-white">
-                1. Responsable du traitement
+                1. Responsable du traitement &amp; Formalités CDP
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-white/75">
                 Le responsable du traitement des données collectées est{" "}
@@ -87,6 +87,13 @@ export default async function ConfidentialitePage() {
                 </a>
                 .
               </p>
+              <div className="mt-4 rounded-xl border border-lime-400/25 bg-lime-400/5 px-4 py-3 text-xs text-white/80">
+                <strong className="text-lime-300">Statut déclaratif CDP (Sénégal) :</strong>{" "}
+                {content.legal?.cdpReceiptNumber
+                  ? `Traitement déclaré auprès de la Commission de Protection des Données Personnelles — Récépissé N° ${content.legal.cdpReceiptNumber}.`
+                  : content.legal?.cdpDeclarationStatus ||
+                    "Traitement encadré conformément à la Loi n° 2008-12 auprès de la CDP (www.cdp.sn)."}
+              </div>
             </section>
 
             {/* 2. Données collectées et finalités */}
@@ -138,6 +145,10 @@ export default async function ConfidentialitePage() {
                     soumission du dossier.
                   </p>
                 </div>
+                <p className="mt-2 rounded-lg border border-amber-400/25 bg-amber-400/5 px-3 py-2 text-xs text-amber-200/90">
+                  <strong>Principe d&apos;exclusion des données sensibles (Article 20 de la Loi n° 2008-12) :</strong>{" "}
+                  {content.brand.name} ne collecte ni n&apos;enregistre aucune donnée médicale, de santé, biométrique ou relative aux opinions personnelles.
+                </p>
               </div>
             </section>
 
@@ -193,12 +204,41 @@ export default async function ConfidentialitePage() {
               </p>
             </section>
 
-            {/* 5. Cookies */}
+            {/* 4bis. Hébergement & Transferts techniques hors du Sénégal (Art. 49 à 51) */}
+            <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 sm:p-8">
+              <h2 className="text-lg font-black uppercase tracking-wide text-white">
+                5. Hébergement Cloud &amp; Flux techniques transfrontaliers (Art. 49 à 51)
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-white/75">
+                Pour garantir la disponibilité, la sauvegarde et la sécurité cryptographique du
+                service, l&apos;infrastructure technique repose sur des sous-traitants cloud
+                spécialisés situés hors du Sénégal, soumis à des engagements contractuels stricts de
+                confidentialité et de sécurité (conformes aux standards internationaux ISO 27001 /
+                SOC 2 et RGPD européen) :
+              </p>
+              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-white/75">
+                <li>
+                  <strong className="text-white">Vercel Inc.</strong> : hébergement applicatif web
+                  sécurisé et pare-feu HTTPS/TLS.
+                </li>
+                <li>
+                  <strong className="text-white">Supabase Inc.</strong> : hébergement chiffré de la
+                  base de données PostgreSQL et du stockage privé des fichiers CV.
+                </li>
+                <li>
+                  <strong className="text-white">Brevo (Sendinblue SAS — France / Union Européenne)</strong>{" "}
+                  : acheminement sécurisé des notifications transactionnelles par email lors des
+                  candidatures.
+                </li>
+              </ul>
+            </section>
+
+            {/* 6. Cookies */}
             <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 sm:p-8">
               <div className="flex items-center gap-3 text-lime-400">
                 <Cookie size={20} />
                 <h2 className="text-lg font-black uppercase tracking-wide text-white">
-                  5. Cookies &amp; Traceurs
+                  6. Cookies &amp; Traceurs
                 </h2>
               </div>
               <p className="mt-4 text-sm leading-relaxed text-white/75">
@@ -217,7 +257,7 @@ export default async function ConfidentialitePage() {
               <div className="flex items-center gap-3 text-lime-400">
                 <Mail size={20} />
                 <h2 className="text-lg font-black uppercase tracking-wide text-white">
-                  6. Vos droits (Accès, Rectification, Opposition, Suppression)
+                  7. Vos droits (Accès, Rectification, Opposition, Suppression)
                 </h2>
               </div>
               <p className="mt-4 text-sm leading-relaxed text-white/80">

@@ -179,6 +179,11 @@ export default async function MentionsLegalesPage() {
                 </Link>{" "}
                 pour connaître vos droits et modalités d&apos;exercice.
               </p>
+              {content.legal?.cdpReceiptNumber && (
+                <p className="mt-3 rounded-xl border border-lime-400/25 bg-lime-400/5 px-4 py-2.5 text-xs font-semibold text-lime-300">
+                  Déclaration CDP Sénégal — Récépissé N° {content.legal.cdpReceiptNumber}
+                </p>
+              )}
               <p className="mt-3 text-sm leading-relaxed text-white/75">
                 Les présentes mentions légales sont régies par le{" "}
                 <strong className="text-white">droit sénégalais</strong>. En cas de différend et à

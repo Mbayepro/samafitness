@@ -12,8 +12,20 @@ describe("submitTrialAction", () => {
     vi.clearAllMocks();
   });
 
+  it("rejette un formulaire sans consentement explicite CDP", async () => {
+    const formData = new FormData();
+    formData.set("name", "Ousmane Diallo");
+    formData.set("phone", "+221 77 000 11 22");
+    formData.set("salle", "Ndioum");
+
+    const result = await submitTrialAction({ success: false }, formData);
+    expect(result.success).toBe(false);
+    expect(result.errors?.consent_privacy).toBeDefined();
+  });
+
   it("rejette un formulaire avec des champs manquants ou invalides", async () => {
     const formData = new FormData();
+    formData.set("consent_privacy", "on");
     formData.set("name", "A"); // Trop court
     formData.set("phone", "123"); // Numéro invalide
     formData.set("salle", "Inconnue");
@@ -27,6 +39,7 @@ describe("submitTrialAction", () => {
 
   it("valide et enregistre un formulaire correct", async () => {
     const formData = new FormData();
+    formData.set("consent_privacy", "on");
     formData.set("name", "Ousmane Diallo");
     formData.set("phone", "+221 77 000 11 22");
     formData.set("salle", "Ndioum");

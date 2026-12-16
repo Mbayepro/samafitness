@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Users, Globe, ShoppingBag } from "lucide-react";
+import { Users, Globe, ShoppingBag, ShieldCheck } from "lucide-react";
 import type { SiteContentType } from "@/lib/content-store";
 import type { FeedbackKind } from "@/app/admin/admin-types";
 import StaffTab from "./StaffTab";
 import SiteSettingsTab from "./SiteSettingsTab";
 import ShopEditorTab from "./ShopEditorTab";
+import CdpComplianceTab from "./CdpComplianceTab";
 
 interface SettingsTabProps {
   currentAdminEmail: string;
@@ -37,7 +38,7 @@ export default function SettingsTab({
   onSaveCoach,
   onSaveFAQ,
 }: SettingsTabProps) {
-  const [subSection, setSubSection] = useState<"staff" | "shop" | "site">("shop");
+  const [subSection, setSubSection] = useState<"staff" | "shop" | "site" | "cdp">("shop");
   const shopEnabled = Boolean(content?.shop?.enabled);
 
   return (
@@ -99,6 +100,19 @@ export default function SettingsTab({
             title={supabaseConfigured ? "Supabase connecté" : "Supabase hors-ligne"}
           />
         </button>
+
+        <button
+          type="button"
+          onClick={() => setSubSection("cdp")}
+          className={`flex items-center gap-2 rounded-[8px] px-4 py-2 text-xs font-medium transition min-h-[40px] ${
+            subSection === "cdp"
+              ? "bg-lime-400 text-black font-bold"
+              : "border border-lime-400/30 bg-lime-400/10 text-lime-300 hover:border-lime-400/60"
+          }`}
+        >
+          <ShieldCheck size={16} strokeWidth={1.75} />
+          <span>Conformité CDP</span>
+        </button>
       </div>
 
       {subSection === "shop" && content && onSaveShop && (
@@ -127,6 +141,14 @@ export default function SettingsTab({
           onSaveShop={onSaveShop}
           onSaveCoach={onSaveCoach}
           onSaveFAQ={onSaveFAQ}
+        />
+      )}
+
+      {subSection === "cdp" && (
+        <CdpComplianceTab
+          content={content}
+          setContent={setContent}
+          showFeedback={showFeedback}
         />
       )}
     </div>

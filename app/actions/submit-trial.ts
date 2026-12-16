@@ -12,6 +12,7 @@ export interface TrialFormState {
     phone?: string;
     salle?: string;
     message?: string;
+    consent_privacy?: string;
   };
 }
 
@@ -42,6 +43,19 @@ export async function submitTrialAction(
       success: true,
       message:
         "Merci ! Votre demande d'inscription a bien été enregistrée. Nous vous contacterons rapidement pour finaliser votre inscription.",
+    };
+  }
+
+  const consentPrivacy = formData.get("consent_privacy");
+  if (!consentPrivacy) {
+    return {
+      success: false,
+      message:
+        "Veuillez accepter la Politique de Confidentialité pour envoyer votre demande.",
+      errors: {
+        consent_privacy:
+          "Votre consentement explicite est requis (Loi n° 2008-12).",
+      },
     };
   }
 

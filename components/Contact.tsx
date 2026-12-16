@@ -305,6 +305,33 @@ export default function Contact() {
                     />
                   </div>
 
+                  {/* Consentement explicite Loi n° 2008-12 (CDP Sénégal) */}
+                  <div className="rounded-xl border border-white/10 bg-black/40 p-3.5">
+                    <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-white/75">
+                      <input
+                        type="checkbox"
+                        name="consent_privacy"
+                        required
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/30 bg-black accent-lime-400"
+                      />
+                      <span>
+                        J&apos;accepte que mes coordonnées soient utilisées par{" "}
+                        <strong className="text-white">SAMBA FITNESS</strong> pour traiter ma
+                        demande, conformément à la{" "}
+                        <a
+                          href="/confidentialite"
+                          className="font-bold text-lime-400 underline hover:text-lime-300"
+                        >
+                          Politique de Confidentialité
+                        </a>{" "}
+                        (Loi n° 2008-12). <span className="text-lime-400">*</span>
+                      </span>
+                    </label>
+                    {state.errors?.consent_privacy && (
+                      <p className="mt-1.5 text-xs text-red-400">{state.errors.consent_privacy}</p>
+                    )}
+                  </div>
+
                   {/* Submit Button */}
                   <div className="pt-2">
                     <motion.button

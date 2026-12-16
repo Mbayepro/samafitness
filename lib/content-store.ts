@@ -52,6 +52,11 @@ export async function getSiteContent(): Promise<SiteContentType> {
           localOverrides?.shop?.items ||
           SITE_DATA.shop.items,
       },
+      legal: {
+        ...SITE_DATA.legal,
+        ...(localOverrides?.legal || {}),
+        ...(remoteSettings.legal || {}),
+      },
     };
   }
 
@@ -70,6 +75,10 @@ export async function getSiteContent(): Promise<SiteContentType> {
         ...SITE_DATA.shop,
         ...(localOverrides.shop || {}),
         items: localOverrides.shop?.items || SITE_DATA.shop.items,
+      },
+      legal: {
+        ...SITE_DATA.legal,
+        ...(localOverrides.legal || {}),
       },
     };
   }
@@ -98,6 +107,12 @@ export async function updateSiteContent(
           items: updates.shop.items || current.shop.items,
         }
       : current.shop,
+    legal: updates.legal
+      ? {
+          ...(current.legal || SITE_DATA.legal),
+          ...updates.legal,
+        }
+      : current.legal || SITE_DATA.legal,
   };
 
   // Mettre à jour l'adresse et le téléphone dans contact & salles

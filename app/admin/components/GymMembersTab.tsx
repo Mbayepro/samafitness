@@ -570,15 +570,18 @@ export default function GymMembersTab({
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-white/70">
-                  Notes / Remarques (optionnel)
+                  Notes / Remarques administratives (optionnel)
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="Objectif, créneau préféré, informations médicales..."
+                  placeholder="Objectif sportif, créneau préféré, remarque administrative..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/60 px-4 py-2 text-xs text-white placeholder-white/30 focus:border-lime-400 focus:outline-none"
                 />
+                <p className="mt-1 text-[10px] text-amber-300/80">
+                  Conformité CDP (Art. 20 Loi 2008-12) : ne jamais saisir d&apos;informations médicales ou de santé.
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">

@@ -115,6 +115,11 @@ export interface ShopConfig {
   items: ShopProductItem[];
 }
 
+export interface LegalComplianceConfig {
+  cdpReceiptNumber: string;
+  cdpDeclarationStatus: string;
+}
+
 export interface SocialLink {
   name: string;
   url: string;
@@ -443,4 +448,10 @@ export const SITE_DATA = {
       },
     ],
   } as ShopConfig,
+
+  // ── 13. CONFORMITÉ CDP SÉNÉGAL (LOI N° 2008-12) ────────────
+  legal: {
+    cdpReceiptNumber: "",
+    cdpDeclarationStatus: "Dossier de déclaration préparé conformément à la Loi n° 2008-12 (CDP Sénégal)",
+  } as LegalComplianceConfig,
 };
