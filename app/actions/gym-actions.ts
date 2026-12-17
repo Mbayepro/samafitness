@@ -13,6 +13,8 @@ import {
   recordExpense,
   softDeleteExpense,
   getMemberByQrToken,
+  searchMembersForVerification,
+  updateMemberPhoto,
   regenerateMemberQrToken,
   AttendanceError,
   type Member,
@@ -37,6 +39,7 @@ export type ActionResult<T = object> =
       isDuplicate?: boolean;
       memberId?: string;
       memberName?: string;
+      memberPhotoUrl?: string | null;
       checkInTime?: string;
     };
 
@@ -60,6 +63,7 @@ async function guarded<T extends object>(
         isDuplicate: err.isDuplicate,
         memberId: err.memberId,
         memberName: err.memberName,
+        memberPhotoUrl: err.memberPhotoUrl,
         checkInTime: err.checkInTime,
       };
     }
@@ -299,6 +303,40 @@ export async function regenerateMemberQrTokenAction(
     }
 
     const member = await regenerateMemberQrToken(memberId);
+    revalidatePath("/admin");
+    return { member };
+  });
+}
+
+/**
+ * Recherche d'adhérents par numéro de téléphone (ou N° SF-0001 / nom) pour vérifier
+ * visuellement la photo et l'abonnement lorsqu'un membre a oublié sa carte.
+ */
+export async function lookupMembersForVerificationAction(
+  query: string
+): Promise<ActionResult<{ matches: Member[] }>> {
+  return guarded("receptionist", async () => {
+    const clean = (query || "").trim();
+    if (clean.length < 3) {
+      throw new AdminAuthError("Saisissez au moins 3 chiffres ou lettres.");
+    }
+    const matches = await searchMembersForVerification(clean);
+    return { matches };
+  });
+}
+
+/**
+ * Mise à jour rapide de la photo d'identité d'un membre (depuis sa carte ou sa fiche).
+ */
+export async function updateMemberPhotoAction(
+  memberId: string,
+  photoUrl: string | null
+): Promise<ActionResult<{ member: Member }>> {
+  return guarded("receptionist", async () => {
+    if (!memberId) {
+      throw new AdminAuthError("Identifiant de membre invalide.");
+    }
+    const member = await updateMemberPhoto(memberId, photoUrl);
     revalidatePath("/admin");
     return { member };
   });

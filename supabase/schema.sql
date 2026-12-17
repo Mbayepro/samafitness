@@ -264,10 +264,13 @@ create table if not exists public.members (
     end_date date not null,
     status text not null default 'actif' check (status in ('actif', 'expire_bientot', 'expire')),
     notes text,
+    photo_url text,
     qr_token text unique not null default ('sfc_' || replace(gen_random_uuid()::text, '-', '')),
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
+
+alter table public.members add column if not exists photo_url text;
 
 create index if not exists idx_members_status on public.members (status);
 create index if not exists idx_members_phone on public.members (phone);

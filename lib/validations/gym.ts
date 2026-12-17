@@ -67,6 +67,7 @@ export const memberSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Format de date fin invalide (AAAA-MM-JJ)."),
   notes: z.string().max(500, "Note trop longue.").nullable().optional().or(z.literal("")),
+  photo_url: z.string().max(350000, "Photo trop volumineuse.").nullable().optional().or(z.literal("")),
   qr_code: z.string().nullable().optional(),
   qr_token: z.string().nullable().optional(),
 });

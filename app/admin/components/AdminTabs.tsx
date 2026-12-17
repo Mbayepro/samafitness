@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, Users, BellRing, Inbox, CalendarCheck, Wallet, Settings, Briefcase } from "lucide-react";
+import { LayoutDashboard, Users, BellRing, Inbox, CalendarCheck, Wallet, BarChart3, Settings, Briefcase } from "lucide-react";
 import type { TabKey } from "@/app/admin/admin-types";
 
 interface AdminTabsProps {
@@ -43,6 +43,7 @@ export default function AdminTabs({
   const isCandidates = activeTab === "candidates";
   const isAttendances = activeTab === "attendances";
   const isFinances = activeTab === "finances" || activeTab === "payments";
+  const isReports = activeTab === "reports";
   const isSettings =
     activeTab === "settings" ||
     activeTab === "staff" ||
@@ -183,6 +184,17 @@ export default function AdminTabs({
         >
           <Wallet size={14} strokeWidth={2} />
           <span>Trésorerie</span>
+        </button>
+
+        {/* 6b. Rapports */}
+        <button
+          type="button"
+          onClick={() => onSelectTab("reports")}
+          aria-current={isReports ? "page" : undefined}
+          className={`flex items-center gap-1.5 ${tabClass(isReports)}`}
+        >
+          <BarChart3 size={14} strokeWidth={2} />
+          <span>Rapports</span>
         </button>
 
         {/* 7. Paramètres (Super-admin uniquement) */}

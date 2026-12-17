@@ -17,6 +17,7 @@ export interface Member {
   end_date: string;   // YYYY-MM-DD
   status: MemberStatus;
   notes?: string | null;
+  photo_url?: string | null;
   qr_token?: string | null;
   created_at: string;
   updated_at: string;
@@ -171,6 +172,7 @@ export interface AttendanceErrorMeta {
   isDuplicate?: boolean;
   memberId?: string;
   memberName?: string;
+  memberPhotoUrl?: string | null;
   checkInTime?: string;
 }
 
@@ -179,6 +181,7 @@ export class AttendanceError extends Error {
   isDuplicate?: boolean;
   memberId?: string;
   memberName?: string;
+  memberPhotoUrl?: string | null;
   checkInTime?: string;
 
   constructor(message: string, meta?: AttendanceErrorMeta) {
@@ -189,6 +192,7 @@ export class AttendanceError extends Error {
       this.isDuplicate = meta.isDuplicate;
       this.memberId = meta.memberId;
       this.memberName = meta.memberName;
+      this.memberPhotoUrl = meta.memberPhotoUrl;
       this.checkInTime = meta.checkInTime;
     }
   }
@@ -344,13 +348,47 @@ function writeLocalGymData(data: LocalGymData): void {
   gymFile.write(data);
 }
 
+const PHOTO_MARKER_REGEX = /\n?\[\[PHOTO_DATA:(data:image\/[^\]]+)\]\]$/;
+
+function unpackMemberRecord(m: Member): Member {
+  let cleanNotes = m.notes ?? null;
+  let resolvedPhoto = m.photo_url ?? null;
+
+  if (cleanNotes && cleanNotes.includes("[[PHOTO_DATA:")) {
+    const match = cleanNotes.match(PHOTO_MARKER_REGEX);
+    if (match) {
+      if (!resolvedPhoto) {
+        resolvedPhoto = match[1];
+      }
+      cleanNotes = cleanNotes.replace(PHOTO_MARKER_REGEX, "").trim() || null;
+    }
+  }
+
+  return {
+    ...m,
+    notes: cleanNotes,
+    photo_url: resolvedPhoto,
+    status: computeMemberStatus(m.end_date),
+  };
+}
+
+function packNotesWithFallbackPhoto(notes?: string | null, photoUrl?: string | null): string | null {
+  const base = (notes || "").replace(PHOTO_MARKER_REGEX, "").trim();
+  if (!photoUrl) return base || null;
+  return base ? `${base}\n[[PHOTO_DATA:${photoUrl}]]` : `[[PHOTO_DATA:${photoUrl}]]`;
+}
+
+function normalizeSenegalDigits(phone: string): string {
+  const digits = (phone || "").replace(/\D/g, "");
+  return digits.length >= 9 ? digits.slice(-9) : digits;
+}
+
 // ─────────────────────────────────────────────────────────────
 // MEMBRES
 // ─────────────────────────────────────────────────────────────
 
 export async function getMembers(): Promise<Member[]> {
   const localData = readLocalGymData();
-  const withStatus = (m: Member) => ({ ...m, status: computeMemberStatus(m.end_date) });
 
   const remote = await runSupabase("getMembers", async () => {
     const supabase = await createClient();
@@ -363,13 +401,13 @@ export async function getMembers(): Promise<Member[]> {
   });
 
   if (remote) {
-    return mergeById(remote.map(withStatus), localData.members.map(withStatus)).sort(
+    return mergeById(remote.map(unpackMemberRecord), localData.members.map(unpackMemberRecord)).sort(
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
   }
 
   return localData.members
-    .map(withStatus)
+    .map(unpackMemberRecord)
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 }
 
@@ -384,7 +422,7 @@ export async function saveMember(
   const existingIdx = data.id ? local.members.findIndex((m) => m.id === data.id) : -1;
   const existing = data.id
     ? allMembers.find((m) => m.id === data.id) ??
-      (existingIdx !== -1 ? local.members[existingIdx] : null)
+      (existingIdx !== -1 ? unpackMemberRecord(local.members[existingIdx]) : null)
     : null;
 
   // Numéro de membre stable (jamais recalculé, basé sur l'ensemble des membres distants + locaux)
@@ -404,6 +442,9 @@ export async function saveMember(
     qrToken = generateSecureQrToken();
   }
 
+  const resolvedPhotoUrl =
+    data.photo_url !== undefined ? data.photo_url || null : existing?.photo_url || null;
+
   let member: Member = {
     id: data.id || `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     member_number: memberNumber,
@@ -413,7 +454,8 @@ export async function saveMember(
     start_date: data.start_date,
     end_date: data.end_date,
     status,
-    notes: data.notes || null,
+    notes: (data.notes || "").replace(PHOTO_MARKER_REGEX, "").trim() || null,
+    photo_url: resolvedPhotoUrl,
     qr_token: qrToken,
     created_at: existing ? existing.created_at : now,
     updated_at: now,
@@ -429,16 +471,46 @@ export async function saveMember(
   if (isSupabaseConfigured()) {
     try {
       const supabase = await createClient();
-      const { member_number: _omitNum, ...withoutMemberNumber } = member;
+      const withoutMemberNumber: Partial<Member> = { ...member };
+      delete withoutMemberNumber.member_number;
 
-      // Pour une nouvelle inscription, on laisse d'abord la séquence Postgres attribuer member_number
-      // (évite les collisions UNIQUE sur member_number et reste compatible si la colonne n'existe pas)
       const initialPayload = existing ? member : withoutMemberNumber;
       let { data: savedRow, error } = await supabase
         .from("members")
         .upsert(initialPayload)
         .select("*")
         .maybeSingle();
+
+      // Repli si la colonne photo_url n'existe pas encore dans la table distante Supabase :
+      // on embarque proprement la miniature dans notes afin qu'elle persiste sans migration SQL manuelle.
+      if (error && error.message?.includes("photo_url")) {
+        const memberNoPhotoCol: Partial<Member> = { ...member };
+        delete memberNoPhotoCol.photo_url;
+        const withoutNumNoPhotoCol: Partial<Member> = { ...withoutMemberNumber };
+        delete withoutNumNoPhotoCol.photo_url;
+        const packedNotes = packNotesWithFallbackPhoto(member.notes, member.photo_url);
+        const fallbackPayload = existing
+          ? { ...memberNoPhotoCol, notes: packedNotes }
+          : { ...withoutNumNoPhotoCol, notes: packedNotes };
+
+        const retryNoPhotoCol = await supabase
+          .from("members")
+          .upsert(fallbackPayload)
+          .select("*")
+          .maybeSingle();
+        savedRow = retryNoPhotoCol.data;
+        error = retryNoPhotoCol.error;
+
+        if (error && !existing) {
+          const retryWithNumNoPhoto = await supabase
+            .from("members")
+            .upsert({ ...memberNoPhotoCol, notes: packedNotes })
+            .select("*")
+            .maybeSingle();
+          savedRow = retryWithNumNoPhoto.data;
+          error = retryWithNumNoPhoto.error;
+        }
+      }
 
       // Repli 1 : conflit de séquence ou contrainte sur member_number -> on tente avec notre memberNumber calculé
       if (error && !existing) {
@@ -464,10 +536,15 @@ export async function saveMember(
 
       // Repli 3 : compatibilité si la table distante n'a pas encore la colonne qr_token
       if (error && error.message?.includes("qr_token")) {
-        const { qr_token: _omitQr, ...minimalPayload } = withoutMemberNumber;
+        const minimalPayload: Partial<Member> = { ...withoutMemberNumber };
+        delete minimalPayload.qr_token;
+        delete minimalPayload.photo_url;
         const retryMinimal = await supabase
           .from("members")
-          .upsert(minimalPayload)
+          .upsert({
+            ...minimalPayload,
+            notes: packNotesWithFallbackPhoto(member.notes, member.photo_url),
+          })
           .select("*")
           .maybeSingle();
         savedRow = retryMinimal.data;
@@ -480,11 +557,10 @@ export async function saveMember(
           throw new Error(`Impossible d'enregistrer le membre : ${error.message}`);
         }
       } else if (savedRow) {
-        member = {
+        member = unpackMemberRecord({
           ...member,
           ...(savedRow as Member),
-          status: computeMemberStatus((savedRow as Member).end_date || member.end_date),
-        };
+        });
         const updatedLocalIdx = local.members.findIndex((m) => m.id === member.id);
         if (updatedLocalIdx !== -1) {
           local.members[updatedLocalIdx] = member;
@@ -500,6 +576,29 @@ export async function saveMember(
   }
 
   return member;
+}
+
+export async function updateMemberPhoto(
+  memberId: string,
+  photoUrl: string | null
+): Promise<Member> {
+  const members = await getMembers();
+  const existing = members.find((m) => m.id === memberId);
+  if (!existing) {
+    throw new Error("Membre introuvable.");
+  }
+  return saveMember({
+    id: existing.id,
+    member_number: existing.member_number,
+    full_name: existing.full_name,
+    phone: existing.phone,
+    plan_id: existing.plan_id,
+    start_date: existing.start_date,
+    end_date: existing.end_date,
+    notes: existing.notes || null,
+    photo_url: photoUrl,
+    qr_token: existing.qr_token,
+  });
 }
 
 export async function regenerateMemberQrToken(memberId: string): Promise<Member> {
@@ -543,11 +642,13 @@ export async function getMemberByQrToken(qrToken: string): Promise<Member | null
   const clean = qrToken.trim();
   if (!clean) return null;
 
-  // Support optionnel de recherche par code court SF-0001 ou numéro
+  // Support recherche par code court SF-0001, jeton QR sfc_... ou numéro de téléphone
   const sfMatch = clean.match(/^SF-(\d+)$/i);
   const memberNumLookup = sfMatch ? parseInt(sfMatch[1], 10) : null;
+  const phoneDigits = normalizeSenegalDigits(clean);
+  const looksLikePhone = !clean.startsWith("sfc_") && !sfMatch && phoneDigits.length >= 7;
 
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && !looksLikePhone) {
     try {
       const supabase = await createClient();
       const query = supabase.from("members").select("*");
@@ -556,11 +657,7 @@ export async function getMemberByQrToken(qrToken: string): Promise<Member | null
         : await query.eq("qr_token", clean).maybeSingle();
 
       if (!error && data) {
-        const m = data as Member;
-        return {
-          ...m,
-          status: computeMemberStatus(m.end_date),
-        };
+        return unpackMemberRecord(data as Member);
       }
     } catch (err) {
       logger.warn({ err }, "Erreur getMemberByQrToken Supabase");
@@ -570,18 +667,47 @@ export async function getMemberByQrToken(qrToken: string): Promise<Member | null
   const allMembers = await getMembers();
   const found = allMembers.find((m) => {
     if (m.qr_token === clean || m.id === clean) return true;
-    if (memberNumLookup && formatMemberNumber(m.member_number, m.id).toUpperCase() === clean.toUpperCase()) {
+    if (
+      memberNumLookup &&
+      formatMemberNumber(m.member_number, m.id).toUpperCase() === clean.toUpperCase()
+    ) {
+      return true;
+    }
+    if (looksLikePhone && normalizeSenegalDigits(m.phone) === phoneDigits) {
       return true;
     }
     return false;
   });
-  if (found) {
-    return {
-      ...found,
-      status: computeMemberStatus(found.end_date),
-    };
-  }
-  return null;
+  return found ? unpackMemberRecord(found) : null;
+}
+
+/**
+ * Recherche des membres par numéro de téléphone (complet ou partiel), N° SF-0001 ou nom
+ * pour la vérification d'identité visuelle lorsque l'adhérent a oublié sa carte.
+ */
+export async function searchMembersForVerification(query: string): Promise<Member[]> {
+  const clean = (query || "").trim();
+  if (!clean) return [];
+  const lower = clean.toLowerCase();
+  const queryDigits = clean.replace(/\D/g, "");
+  const normalized9 = normalizeSenegalDigits(clean);
+
+  const allMembers = await getMembers();
+  return allMembers
+    .filter((m) => {
+      if (m.qr_token === clean || m.id === clean) return true;
+      const code = formatMemberNumber(m.member_number, m.id).toLowerCase();
+      if (code === lower || code.includes(lower)) return true;
+      if (queryDigits.length >= 4) {
+        const mDigits = m.phone.replace(/\D/g, "");
+        const mNorm9 = normalizeSenegalDigits(m.phone);
+        if (normalized9.length === 9 && mNorm9 === normalized9) return true;
+        if (mDigits.includes(queryDigits)) return true;
+      }
+      if (lower.length >= 2 && m.full_name.toLowerCase().includes(lower)) return true;
+      return false;
+    })
+    .slice(0, 6);
 }
 
 export async function deleteMember(id: string): Promise<boolean> {
@@ -801,6 +927,7 @@ export async function recordAttendance(
         isExpired: true,
         memberId: member.id,
         memberName: member.full_name,
+        memberPhotoUrl: member.photo_url || null,
       }
     );
   }
@@ -823,6 +950,7 @@ export async function recordAttendance(
         isDuplicate: true,
         memberId: member.id,
         memberName: member.full_name,
+        memberPhotoUrl: member.photo_url || null,
         checkInTime: timeStr,
       }
     );

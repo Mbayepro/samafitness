@@ -3,6 +3,7 @@ export type TabKey =
   | "members"
   | "attendances"
   | "finances"
+  | "reports"
   | "settings"
   | "candidates"
   // Clés conservées pour compatibilité / sous-onglets

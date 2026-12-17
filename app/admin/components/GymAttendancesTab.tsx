@@ -4,6 +4,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { CalendarCheck, ScanLine, X, CreditCard } from "lucide-react";
 import type { Attendance, Member } from "@/lib/gym-store";
 import { formatAdminDate, formatMemberNumber } from "./ui/AdminFormatters";
+import { getMemberInitials } from "@/lib/member-photo";
 
 interface GymAttendancesTabProps {
   attendances: Attendance[];
@@ -215,12 +216,26 @@ export default function GymAttendancesTab({
                       }}
                       className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-xs hover:bg-white/10"
                     >
-                      <div>
-                        <span className="font-bold text-white">{m.full_name}</span>{" "}
-                        <span className="font-mono text-[10px] text-lime-400 ml-1">
-                          {formatMemberNumber(m.member_number, m.id)}
-                        </span>
-                        <span className="block text-[11px] font-mono text-white/50">{m.phone}</span>
+                      <div className="flex items-center gap-2.5">
+                        {m.photo_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={m.photo_url}
+                            alt={m.full_name}
+                            className="h-8 w-8 shrink-0 rounded-full object-cover border border-lime-400/50"
+                          />
+                        ) : (
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[10px] font-bold text-white/60">
+                            {getMemberInitials(m.full_name)}
+                          </div>
+                        )}
+                        <div>
+                          <span className="font-bold text-white">{m.full_name}</span>{" "}
+                          <span className="font-mono text-[10px] text-lime-400 ml-1">
+                            {formatMemberNumber(m.member_number, m.id)}
+                          </span>
+                          <span className="block text-[11px] font-mono text-white/50">{m.phone}</span>
+                        </div>
                       </div>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${
@@ -270,12 +285,26 @@ export default function GymAttendancesTab({
                   : "border-red-500/40 bg-red-500/10 text-red-400"
               }`}
             >
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-black/30 text-[10px] font-black uppercase">
-                  {selectedMember.status === "actif" ? "OK" : selectedMember.status === "expire_bientot" ? "ATTN" : "EXP"}
-                </span>
+              <div className="flex items-center gap-3">
+                {selectedMember.photo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={selectedMember.photo_url}
+                    alt={selectedMember.full_name}
+                    className="h-14 w-14 shrink-0 rounded-xl object-cover border-2 border-current"
+                  />
+                ) : (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/30 text-xs font-black uppercase">
+                    {selectedMember.status === "actif" ? "OK" : selectedMember.status === "expire_bientot" ? "ATTN" : "EXP"}
+                  </span>
+                )}
                 <div>
-                  <p className="text-xs font-bold text-white">{selectedMember.full_name}</p>
+                  <p className="text-xs font-bold text-white">
+                    {selectedMember.full_name}{" "}
+                    <span className="font-mono text-[11px] text-white/60 ml-1">
+                      ({selectedMember.phone})
+                    </span>
+                  </p>
                   <p className="text-[11px] opacity-90">
                     {selectedMember.status === "actif" &&
                       `Abonnement en règle jusqu'au ${formatAdminDate(selectedMember.end_date)}.`}

@@ -88,4 +88,32 @@ describe("GymMembersTab", () => {
       );
     });
   });
+
+  it("regroupe formule et durée et calcule automatiquement la date d'expiration", async () => {
+    const onSaveMember = vi.fn().mockResolvedValue(true);
+    render(
+      <GymMembersTab
+        {...defaultProps}
+        defaultOpenCreate={true}
+        onSaveMember={onSaveMember}
+      />
+    );
+
+    const nameInput = screen.getByPlaceholderText(/Moussa Diop/i);
+    const phoneInput = screen.getByPlaceholderText(/\+221 77 123 45 67/i);
+    fireEvent.change(nameInput, { target: { value: "Cheikh Tidiane" } });
+    fireEvent.change(phoneInput, { target: { value: "+221 78 111 22 33" } });
+
+    const selectPlan = screen.getByDisplayValue(/Forfait Mensuel/i);
+    fireEvent.change(selectPlan, { target: { value: "trimestriel" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Inscrire$/i }));
+
+    await vi.waitFor(() => {
+      expect(onSaveMember).toHaveBeenCalledTimes(1);
+      const payload = onSaveMember.mock.calls[0][0];
+      expect(payload.plan_id).toBe("trimestriel");
+      expect(payload.end_date > payload.start_date).toBe(true);
+    });
+  });
 });

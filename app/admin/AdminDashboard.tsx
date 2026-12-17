@@ -24,6 +24,7 @@ import QRScannerModal from "./components/QRScannerModal";
 import MemberDetailsDrawer from "./components/MemberDetailsDrawer";
 import MemberBadgeCardModal from "./components/MemberBadgeCardModal";
 import GymCandidatesTab from "./components/GymCandidatesTab";
+import GymReportsTab from "./components/GymReportsTab";
 import SettingsTab from "./components/SettingsTab";
 import { SkeletonTable } from "@/components/ui/skeleton/SkeletonTable";
 
@@ -244,6 +245,19 @@ export default function AdminDashboard({ admin }: { admin: AdminContext }) {
           </div>
         )}
 
+        {activeTab === "reports" && (
+          <div className="mt-6">
+            <GymReportsTab
+              members={data.members}
+              payments={data.payments}
+              attendances={data.attendances}
+              expenses={data.expenses}
+              leads={data.leads}
+              isSuperAdmin={isSuperAdmin}
+            />
+          </div>
+        )}
+
         {/* Onglet unifié Paramètres (Super-admin uniquement) */}
         {(activeTab === "settings" ||
           activeTab === "staff" ||
@@ -295,7 +309,12 @@ export default function AdminDashboard({ admin }: { admin: AdminContext }) {
           <MemberBadgeCardModal
             member={overviewBadgeMember}
             onClose={() => setOverviewBadgeMember(null)}
-            onMemberUpdated={(updated) => setOverviewBadgeMember(updated)}
+            onMemberUpdated={(updated) => {
+              setOverviewBadgeMember(updated);
+              data.setMembers((prev) =>
+                prev.map((m) => (m.id === updated.id ? updated : m))
+              );
+            }}
           />
         )}
 

@@ -131,4 +131,39 @@ describe("gym-actions", () => {
       await deleteMemberAction(saveRes.member.id);
     }
   });
+
+  it("retrouve un membre par son numéro de téléphone (carte oubliée) et conserve sa photo anti-fraude", async () => {
+    vi.spyOn(adminAuth, "requireAdmin").mockResolvedValue({
+      email: "admin@sambafitness.sn",
+      role: "super_admin",
+      isDemo: false,
+    });
+
+    const { deleteMemberAction, lookupMembersForVerificationAction } = await import("./gym-actions");
+    const samplePhoto = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/";
+
+    const saveRes = await saveMemberAction({
+      full_name: "Fatou Dieng Photo",
+      phone: "+221 77 432 10 98",
+      plan_id: "trimestriel",
+      start_date: "2026-12-01",
+      end_date: "2027-03-01",
+      photo_url: samplePhoto,
+    });
+
+    expect(saveRes.success).toBe(true);
+    if (saveRes.success) {
+      expect(saveRes.member.photo_url).toBe(samplePhoto);
+
+      const lookupRes = await lookupMembersForVerificationAction("774321098");
+      expect(lookupRes.success).toBe(true);
+      if (lookupRes.success) {
+        const found = lookupRes.matches.find((m) => m.id === saveRes.member.id);
+        expect(found).toBeDefined();
+        expect(found?.photo_url).toBe(samplePhoto);
+      }
+
+      await deleteMemberAction(saveRes.member.id);
+    }
+  });
 });

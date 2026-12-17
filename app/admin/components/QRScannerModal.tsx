@@ -12,10 +12,18 @@ import {
   SwitchCamera,
   ImagePlus,
   RefreshCw,
+  Phone,
+  Search,
 } from "lucide-react";
+import type { Member } from "@/lib/gym-store";
 import { logger } from "@/lib/logger";
-import { formatMemberNumber } from "./ui/AdminFormatters";
-import { checkInByQrTokenAction } from "@/app/actions/gym-actions";
+import { formatAdminDate, formatMemberNumber } from "./ui/AdminFormatters";
+import {
+  checkInByQrTokenAction,
+  lookupMembersForVerificationAction,
+  recordAttendanceAction,
+} from "@/app/actions/gym-actions";
+import { getMemberInitials } from "@/lib/member-photo";
 
 interface QRScannerModalProps {
   onClose: () => void;
@@ -34,6 +42,7 @@ type ScanStatus =
       type: "success";
       memberName: string;
       memberNumber?: number | null;
+      memberPhotoUrl?: string | null;
       planId?: string;
       message: string;
     }
@@ -41,11 +50,13 @@ type ScanStatus =
       type: "expired";
       memberId?: string;
       memberName?: string;
+      memberPhotoUrl?: string | null;
       error: string;
     }
   | {
       type: "duplicate";
       memberName?: string;
+      memberPhotoUrl?: string | null;
       error: string;
     }
   | {
@@ -59,7 +70,12 @@ export default function QRScannerModal({
   onOpenPaymentModal,
   onAttendanceRecorded,
 }: QRScannerModalProps) {
+  const [mode, setMode] = useState<"qr" | "phone">("qr");
   const [manualCode, setManualCode] = useState("");
+  const [phoneQuery, setPhoneQuery] = useState("");
+  const [phoneMatches, setPhoneMatches] = useState<Member[]>([]);
+  const [phoneSearching, setPhoneSearching] = useState(false);
+  const [phoneSearched, setPhoneSearched] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
@@ -130,6 +146,7 @@ export default function QRScannerModal({
             type: "success",
             memberName: res.memberName,
             memberNumber: res.member.member_number,
+            memberPhotoUrl: res.member.photo_url || null,
             planId: res.member.plan_id,
             message: res.message,
           });
@@ -142,12 +159,14 @@ export default function QRScannerModal({
               type: "expired",
               memberId: res.memberId,
               memberName: res.memberName,
+              memberPhotoUrl: res.memberPhotoUrl || null,
               error: res.error,
             });
           } else if (res.isDuplicate) {
             setScanStatus({
               type: "duplicate",
               memberName: res.memberName,
+              memberPhotoUrl: res.memberPhotoUrl || null,
               error: res.error,
             });
           } else {
@@ -376,10 +395,75 @@ export default function QRScannerModal({
     void processRawToken(token);
   };
 
+  const handlePhoneLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = phoneQuery.trim();
+    if (q.length < 3) return;
+    setPhoneSearching(true);
+    setPhoneSearched(false);
+    try {
+      const res = await lookupMembersForVerificationAction(q);
+      if (res.success) {
+        setPhoneMatches(res.matches);
+      } else {
+        setPhoneMatches([]);
+        showFeedback?.("error", res.error);
+      }
+    } finally {
+      setPhoneSearching(false);
+      setPhoneSearched(true);
+    }
+  };
+
+  const handleConfirmPhoneCheckIn = async (member: Member) => {
+    setScanStatus({ type: "processing" });
+    try {
+      const res = await recordAttendanceAction(member.id, "manuel");
+      if (res.success) {
+        playBeep(true);
+        setScanStatus({
+          type: "success",
+          memberName: member.full_name,
+          memberNumber: member.member_number,
+          memberPhotoUrl: member.photo_url || null,
+          planId: member.plan_id,
+          message: `Entrée validée (vérification téléphone) pour ${member.full_name} !`,
+        });
+        showFeedback?.("success", `Présence de ${member.full_name} enregistrée.`);
+        onAttendanceRecorded?.();
+      } else {
+        playBeep(false);
+        if (res.isExpired) {
+          setScanStatus({
+            type: "expired",
+            memberId: member.id,
+            memberName: member.full_name,
+            memberPhotoUrl: member.photo_url || null,
+            error: res.error,
+          });
+        } else if (res.isDuplicate) {
+          setScanStatus({
+            type: "duplicate",
+            memberName: member.full_name,
+            memberPhotoUrl: member.photo_url || null,
+            error: res.error,
+          });
+        } else {
+          setScanStatus({ type: "error", error: res.error });
+        }
+      }
+    } catch {
+      playBeep(false);
+      setScanStatus({ type: "error", error: "Erreur réseau lors du pointage." });
+    }
+  };
+
   const handleResetScan = () => {
     setScanStatus({ type: "idle" });
     setManualCode("");
-    void startCamera(facingMode);
+    if (mode === "qr") {
+      void startCamera(facingMode);
+    }
   };
 
   return (
@@ -404,9 +488,9 @@ export default function QRScannerModal({
               <ScanLine size={17} />
             </span>
             <div>
-              <h3 className="text-sm font-bold text-white">Scanner Carte Membre (QR)</h3>
+              <h3 className="text-sm font-bold text-white">Contrôle d&apos;Accès &amp; Pointage</h3>
               <p className="text-[11px] text-white/50">
-                Compatible iPhone, Android, Webcam & Douchette
+                Scan QR code ou vérification par téléphone (carte oubliée)
               </p>
             </div>
           </div>
@@ -423,6 +507,38 @@ export default function QRScannerModal({
           </button>
         </div>
 
+        {/* Sélecteur de mode : Scan QR vs Carte oubliée (Téléphone) */}
+        <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-black/50 p-1">
+          <button
+            type="button"
+            onClick={() => {
+              setMode("qr");
+              setScanStatus({ type: "idle" });
+              void startCamera(facingMode);
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
+              mode === "qr" ? "bg-lime-400 text-black" : "text-white/70 hover:text-white"
+            }`}
+          >
+            <ScanLine size={14} />
+            <span>Scanner Carte QR</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              stopCamera();
+              setMode("phone");
+              setScanStatus({ type: "idle" });
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
+              mode === "phone" ? "bg-lime-400 text-black" : "text-white/70 hover:text-white"
+            }`}
+          >
+            <Phone size={14} />
+            <span>Carte oubliée (Tél)</span>
+          </button>
+        </div>
+
         {/* ── ÉCRAN DE TRAITEMENT ─────────────────────────────────────────── */}
         {scanStatus.type === "processing" && (
           <div className="my-10 flex flex-col items-center justify-center text-center space-y-3">
@@ -432,14 +548,23 @@ export default function QRScannerModal({
           </div>
         )}
 
-        {/* ── CAS 1 : SUCCÈS VALIDATION ENTRÉE ────────────────────────────── */}
+        {/* ── CAS 1 : SUCCÈS VALIDATION ENTRÉE (AVEC PHOTO ANTI-FRAUDE) ──── */}
         {scanStatus.type === "success" && (
           <div className="mt-5 rounded-xl border border-lime-400/40 bg-lime-400/10 p-5 text-center animate-fade-in">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-lime-400 text-black">
-              <Check size={24} strokeWidth={2.5} />
-            </div>
+            {scanStatus.memberPhotoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={scanStatus.memberPhotoUrl}
+                alt={scanStatus.memberName}
+                className="mx-auto h-24 w-24 rounded-2xl object-cover border-4 border-lime-400 shadow-xl"
+              />
+            ) : (
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-lime-400 text-black">
+                <Check size={28} strokeWidth={2.5} />
+              </div>
+            )}
             <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-lime-400">
-              Pointage validé
+              ✓ Pointage validé — Vérifiez l&apos;identité visuelle
             </p>
             <h4 className="mt-1 text-xl font-bold text-white">{scanStatus.memberName}</h4>
             <div className="mt-2 flex items-center justify-center gap-2">
@@ -474,9 +599,18 @@ export default function QRScannerModal({
         {/* ── CAS 2 : REFUS STRICT ABONNEMENT EXPIRÉ ──────────────────────── */}
         {scanStatus.type === "expired" && (
           <div className="mt-5 rounded-xl border border-red-500/40 bg-red-500/10 p-5 text-center animate-fade-in">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-500 text-white">
-              <AlertTriangle size={24} strokeWidth={2.5} />
-            </div>
+            {scanStatus.memberPhotoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={scanStatus.memberPhotoUrl}
+                alt={scanStatus.memberName || "Membre"}
+                className="mx-auto h-20 w-20 rounded-2xl object-cover border-2 border-red-500"
+              />
+            ) : (
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-500 text-white">
+                <AlertTriangle size={24} strokeWidth={2.5} />
+              </div>
+            )}
             <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-red-400">
               Accès refusé — Abonnement expiré
             </p>
@@ -514,9 +648,18 @@ export default function QRScannerModal({
         {/* ── CAS 3 : DOUBLON DU JOUR CALENDAIRE (AFRICA/DAKAR) ────────────── */}
         {scanStatus.type === "duplicate" && (
           <div className="mt-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-center animate-fade-in">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500 text-black">
-              <AlertTriangle size={24} strokeWidth={2.5} />
-            </div>
+            {scanStatus.memberPhotoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={scanStatus.memberPhotoUrl}
+                alt={scanStatus.memberName || "Membre"}
+                className="mx-auto h-20 w-20 rounded-2xl object-cover border-2 border-amber-400"
+              />
+            ) : (
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500 text-black">
+                <AlertTriangle size={24} strokeWidth={2.5} />
+              </div>
+            )}
             <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-amber-400">
               Pointage déjà enregistré aujourd&apos;hui
             </p>
@@ -559,8 +702,120 @@ export default function QRScannerModal({
           </div>
         )}
 
+        {/* ── MODE CARTE OUBLIÉE : VÉRIFICATION PAR NUMÉRO DE TÉLÉPHONE ──── */}
+        {scanStatus.type === "idle" && mode === "phone" && (
+          <div className="mt-4 space-y-4">
+            <form onSubmit={handlePhoneLookup} className="space-y-2">
+              <label className="block text-xs font-bold text-white/80">
+                Numéro de téléphone du membre (ou nom / N° SF-0001) :
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Ex : 77 123 45 67"
+                  value={phoneQuery}
+                  onChange={(e) => setPhoneQuery(e.target.value)}
+                  className="flex-1 rounded-xl border border-white/15 bg-black/60 px-3.5 py-2.5 text-xs text-white placeholder-white/30 focus:border-lime-400 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={phoneSearching || phoneQuery.trim().length < 3}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-lime-400 px-4 py-2.5 text-xs font-bold text-black hover:bg-lime-300 transition disabled:opacity-40"
+                >
+                  <Search size={14} />
+                  <span>{phoneSearching ? "..." : "Vérifier"}</span>
+                </button>
+              </div>
+            </form>
+
+            {phoneSearched && phoneMatches.length === 0 && (
+              <div className="rounded-xl border border-white/10 bg-white/[0.02] p-6 text-center text-xs text-white/60">
+                Aucun adhérent trouvé pour &laquo; {phoneQuery} &raquo;.
+              </div>
+            )}
+
+            {phoneMatches.length > 0 && (
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-semibold text-white/50">
+                  Vérifiez la photo et le statut avant de valider l&apos;accès :
+                </p>
+                {phoneMatches.map((m) => {
+                  const isExp = m.status === "expire";
+                  return (
+                    <div
+                      key={m.id}
+                      className="flex flex-col gap-3 rounded-xl border border-white/15 bg-black/50 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex items-center gap-3">
+                        {m.photo_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={m.photo_url}
+                            alt={m.full_name}
+                            className="h-16 w-16 shrink-0 rounded-2xl object-cover border-2 border-lime-400"
+                          />
+                        ) : (
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/5 text-sm font-black text-white/60">
+                            {getMemberInitials(m.full_name)}
+                          </div>
+                        )}
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-bold text-white">{m.full_name}</span>
+                            <span className="rounded bg-lime-400/10 border border-lime-400/30 px-1.5 py-0.5 font-mono text-[10px] font-bold text-lime-400">
+                              {formatMemberNumber(m.member_number, m.id)}
+                            </span>
+                          </div>
+                          <p className="font-mono text-xs text-white/60">{m.phone}</p>
+                          <p
+                            className={`mt-0.5 text-[11px] font-bold ${
+                              isExp
+                                ? "text-red-400"
+                                : m.status === "expire_bientot"
+                                ? "text-amber-300"
+                                : "text-lime-400"
+                            }`}
+                          >
+                            {isExp
+                              ? `Expiré le ${formatAdminDate(m.end_date)}`
+                              : `Actif jusqu'au ${formatAdminDate(m.end_date)}`}
+                          </p>
+                        </div>
+                      </div>
+
+                      {isExp ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopCamera();
+                            onClose();
+                            onOpenPaymentModal?.(m.id);
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-black hover:bg-emerald-400 transition shrink-0"
+                        >
+                          <CreditCard size={13} />
+                          <span>Renouveler</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void handleConfirmPhoneCheckIn(m)}
+                          className="rounded-xl bg-lime-400 px-4 py-2 text-xs font-black uppercase tracking-wider text-black hover:bg-lime-300 transition shrink-0"
+                        >
+                          Valider entrée
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ── MODE SCAN NORMAL (Caméra Live + Photo Mobile + Douchette) ──── */}
-        {scanStatus.type === "idle" && (
+        {scanStatus.type === "idle" && mode === "qr" && (
           <div className="mt-4 space-y-4">
             {/* Zone Vidéo Caméra (Le <video> reste toujours dans le DOM pour être disponible au ref) */}
             <div className="relative overflow-hidden rounded-xl border border-white/10 bg-black aspect-[4/3] sm:aspect-video w-full flex items-center justify-center">

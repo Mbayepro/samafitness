@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Users, X, Eye, QrCode, CreditCard, UserCheck } from "lucide-react";
+import { useState, useRef } from "react";
+import { Users, X, Eye, QrCode, CreditCard, UserCheck, Camera, Calendar } from "lucide-react";
 import type { Member, Payment, Attendance } from "@/lib/gym-store";
 import type { Lead } from "@/lib/leads-store";
 import MemberBadgeCardModal from "./MemberBadgeCardModal";
@@ -10,6 +10,31 @@ import GymRelancesTab from "./GymRelancesTab";
 import LeadsTab from "./LeadsTab";
 import { formatSenegalPhoneForWhatsApp } from "@/lib/whatsapp";
 import { formatAdminDate, formatMemberNumber } from "./ui/AdminFormatters";
+import { compressMemberPhotoFile, getMemberInitials } from "@/lib/member-photo";
+
+const PLAN_DURATION_PRESETS: {
+  id: string;
+  label: string;
+  defaultMonths: number;
+}[] = [
+  { id: "mensuel", label: "Forfait Mensuel — 1 mois (15 000 FCFA)", defaultMonths: 1 },
+  { id: "trimestriel", label: "Forfait Trimestriel — 3 mois (40 000 FCFA)", defaultMonths: 3 },
+  { id: "semestriel", label: "Forfait Semestriel — 6 mois (75 000 FCFA)", defaultMonths: 6 },
+  { id: "annuel", label: "Forfait Annuel — 12 mois (140 000 FCFA)", defaultMonths: 12 },
+  { id: "muscu-cardio", label: "Muscu & Cardio (Essentiel) — 1 mois", defaultMonths: 1 },
+  { id: "complete", label: "Formule Complète (Tout inclus) — 1 mois", defaultMonths: 1 },
+  { id: "coaching", label: "Coaching personnalisé — 1 mois", defaultMonths: 1 },
+];
+
+function computeEndDateISO(baseDateISO: string, monthsToAdd: number): string {
+  const [y, m, d] = baseDateISO.split("-").map(Number);
+  const base = y && m && d ? new Date(y, m - 1, d) : new Date();
+  base.setMonth(base.getMonth() + monthsToAdd);
+  const yyyy = base.getFullYear();
+  const mm = String(base.getMonth() + 1).padStart(2, "0");
+  const dd = String(base.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 interface GymMembersTabProps {
   members: Member[];
@@ -70,29 +95,30 @@ export default function GymMembersTab({
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("+221 ");
   const [planId, setPlanId] = useState("mensuel");
+  const [durationMonths, setDurationMonths] = useState(1);
   const [startDate, setStartDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [endDate, setEndDate] = useState(() => {
-    const nextMonth = new Date();
-    nextMonth.setMonth(nextMonth.getMonth() + 1);
-    return nextMonth.toISOString().split("T")[0];
+    const todayStr = new Date().toISOString().split("T")[0];
+    return computeEndDateISO(todayStr, 1);
   });
+  const [showCustomDates, setShowCustomDates] = useState(false);
   const [notes, setNotes] = useState("");
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const memberPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   const openCreateModal = () => {
     setEditingMember(null);
     setFullName("");
     setPhone("+221 ");
     setPlanId("mensuel");
+    setDurationMonths(1);
 
-    const today = new Date();
-    const todayStr = today.toISOString().split("T")[0];
-    const nextMonth = new Date(today);
-    nextMonth.setMonth(nextMonth.getMonth() + 1);
-    const nextMonthStr = nextMonth.toISOString().split("T")[0];
-
+    const todayStr = new Date().toISOString().split("T")[0];
     setStartDate(todayStr);
-    setEndDate(nextMonthStr);
+    setEndDate(computeEndDateISO(todayStr, 1));
+    setShowCustomDates(false);
     setNotes("");
+    setPhotoUrl(null);
     setIsModalOpen(true);
   };
 
@@ -101,16 +127,43 @@ export default function GymMembersTab({
     setFullName(member.full_name);
     setPhone(member.phone);
     setPlanId(member.plan_id);
+    const preset = PLAN_DURATION_PRESETS.find((p) => p.id === member.plan_id);
+    setDurationMonths(preset?.defaultMonths || 1);
     setStartDate(member.start_date);
     setEndDate(member.end_date);
+    setShowCustomDates(false);
     setNotes(member.notes || "");
+    setPhotoUrl(member.photo_url || null);
     setIsModalOpen(true);
   };
 
+  const handlePlanSelect = (newPlanId: string) => {
+    setPlanId(newPlanId);
+    const preset = PLAN_DURATION_PRESETS.find((p) => p.id === newPlanId);
+    const months = preset?.defaultMonths || 1;
+    setDurationMonths(months);
+    const baseStart = startDate || new Date().toISOString().split("T")[0];
+    setStartDate(baseStart);
+    setEndDate(computeEndDateISO(baseStart, months));
+  };
+
   const applyDuration = (months: number) => {
-    const base = startDate ? new Date(startDate) : new Date();
-    base.setMonth(base.getMonth() + months);
-    setEndDate(base.toISOString().split("T")[0]);
+    setDurationMonths(months);
+    const baseStart = startDate || new Date().toISOString().split("T")[0];
+    setStartDate(baseStart);
+    setEndDate(computeEndDateISO(baseStart, months));
+  };
+
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const compressed = await compressMemberPhotoFile(file);
+      setPhotoUrl(compressed);
+    } catch {
+      showFeedback("error", "Impossible de charger cette photo.");
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -130,6 +183,7 @@ export default function GymMembersTab({
         start_date: startDate || new Date().toISOString().split("T")[0],
         end_date: endDate,
         notes: notes.trim() || null,
+        photo_url: photoUrl,
         qr_token: editingMember?.qr_token,
       });
       if (ok === false) return;
@@ -300,30 +354,46 @@ export default function GymMembersTab({
                         onClick={() => setDrawerMember(member)}
                         className="cursor-pointer transition hover:bg-white/[0.03]"
                       >
-                        {/* Nom & Téléphone */}
+                        {/* Photo + Nom & Téléphone */}
                         <td className="py-3.5 px-5">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-white hover:text-lime-400 transition">
-                              {member.full_name}
-                            </span>
-                            <span className="font-mono text-[10px] text-lime-400 font-semibold rounded bg-lime-400/10 border border-lime-400/25 px-1.5 py-0.5">
-                              {formatMemberNumber(member.member_number, member.id)}
-                            </span>
-                          </div>
-                          <div
-                            className="flex items-center gap-2 mt-0.5"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <span className="font-mono text-[11px] text-white/50">{member.phone}</span>
-                            <a
-                              href={`https://wa.me/${whatsappNumber}?text=${whatsappMsg}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400 hover:bg-emerald-500 hover:text-black transition"
-                              title="Ouvrir WhatsApp"
-                            >
-                              WhatsApp
-                            </a>
+                          <div className="flex items-center gap-3">
+                            {member.photo_url ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={member.photo_url}
+                                alt={member.full_name}
+                                className="h-9 w-9 shrink-0 rounded-full object-cover border border-lime-400/50"
+                              />
+                            ) : (
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[11px] font-bold text-white/60">
+                                {getMemberInitials(member.full_name)}
+                              </div>
+                            )}
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-white hover:text-lime-400 transition">
+                                  {member.full_name}
+                                </span>
+                                <span className="font-mono text-[10px] text-lime-400 font-semibold rounded bg-lime-400/10 border border-lime-400/25 px-1.5 py-0.5">
+                                  {formatMemberNumber(member.member_number, member.id)}
+                                </span>
+                              </div>
+                              <div
+                                className="flex items-center gap-2 mt-0.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <span className="font-mono text-[11px] text-white/50">{member.phone}</span>
+                                <a
+                                  href={`https://wa.me/${whatsappNumber}?text=${whatsappMsg}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400 hover:bg-emerald-500 hover:text-black transition"
+                                  title="Ouvrir WhatsApp"
+                                >
+                                  WhatsApp
+                                </a>
+                              </div>
+                            </div>
                           </div>
                         </td>
 
@@ -459,113 +529,185 @@ export default function GymMembersTab({
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-white/70">
-                  Nom et prénom complet *
-                </label>
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+              {/* Photo du membre (anti-fraude sur la carte et au pointage) */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
                 <input
-                  type="text"
-                  required
-                  placeholder="Ex : Moussa Diop"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/60 px-4 py-2.5 text-xs text-white placeholder-white/30 focus:border-lime-400 focus:outline-none"
+                  ref={memberPhotoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoFileChange}
+                  className="hidden"
                 />
+                <div className="flex items-center gap-3">
+                  {photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={photoUrl}
+                      alt="Photo membre"
+                      className="h-14 w-14 shrink-0 rounded-2xl object-cover border-2 border-lime-400"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-dashed border-white/20 bg-black/50 text-white/40">
+                      <Camera size={20} />
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs font-bold text-white">Photo sur la carte membre</p>
+                    <p className="text-[11px] text-white/50">
+                      Affichée sur sa carte et à l&apos;accueil lors du pointage
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => memberPhotoInputRef.current?.click()}
+                    className="rounded-xl border border-lime-400/40 bg-lime-400/15 px-3 py-1.5 text-xs font-bold text-lime-300 hover:bg-lime-400 hover:text-black transition"
+                  >
+                    {photoUrl ? "Changer" : "Ajouter"}
+                  </button>
+                  {photoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPhotoUrl(null)}
+                      className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-white/60 hover:text-red-400"
+                    >
+                      Retirer
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-white/70">
-                  Numéro de téléphone (Sénégal) *
-                </label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+221 77 123 45 67"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/60 px-4 py-2.5 text-xs text-white placeholder-white/30 focus:border-lime-400 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-white/70">
-                  Formule d&apos;abonnement
-                </label>
-                <select
-                  value={planId}
-                  onChange={(e) => setPlanId(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/60 px-4 py-2.5 text-xs text-white focus:border-lime-400 focus:outline-none"
-                >
-                  <option value="mensuel">Forfait Mensuel (15 000 FCFA)</option>
-                  <option value="trimestriel">Forfait Trimestriel 3 mois (40 000 FCFA)</option>
-                  <option value="semestriel">Forfait Semestriel 6 mois (75 000 FCFA)</option>
-                  <option value="annuel">Forfait Annuel 12 mois (140 000 FCFA)</option>
-                  <option value="muscu-cardio">Muscu & Cardio (Essentiel)</option>
-                  <option value="complete">Formule Complète (Tout inclus)</option>
-                  <option value="coaching">Coaching personnalisé</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-white/70">
-                    Date début
+                    Nom et prénom complet *
                   </label>
                   <input
-                    type="date"
+                    type="text"
                     required
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white focus:border-lime-400 focus:outline-none"
+                    placeholder="Ex : Moussa Diop"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/60 px-4 py-2.5 text-xs text-white placeholder-white/30 focus:border-lime-400 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-white/70">
-                    Date d&apos;expiration *
+                    Numéro de téléphone *
                   </label>
                   <input
-                    type="date"
+                    type="tel"
                     required
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white focus:border-lime-400 focus:outline-none"
+                    placeholder="+221 77 123 45 67"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/60 px-4 py-2.5 text-xs text-white placeholder-white/30 focus:border-lime-400 focus:outline-none"
                   />
                 </div>
               </div>
 
-              {/* Raccourcis de durée */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-[10px] uppercase font-bold text-white/40">Durée :</span>
-                <button
-                  type="button"
-                  onClick={() => applyDuration(1)}
-                  className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-white hover:border-lime-400 hover:text-lime-400"
-                >
-                  +1 mois
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyDuration(3)}
-                  className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-white hover:border-lime-400 hover:text-lime-400"
-                >
-                  +3 mois
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyDuration(6)}
-                  className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-white hover:border-lime-400 hover:text-lime-400"
-                >
-                  +6 mois
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyDuration(12)}
-                  className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-white hover:border-lime-400 hover:text-lime-400"
-                >
-                  +1 an
-                </button>
+              {/* Bloc regroupé : Formule + Durée + Calcul automatique des dates */}
+              <div className="rounded-2xl border border-white/10 bg-black/40 p-4 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-white/75">
+                    Formule d&apos;abonnement &amp; Durée
+                  </label>
+                  <select
+                    value={planId}
+                    onChange={(e) => handlePlanSelect(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-white/15 bg-black/80 px-4 py-2.5 text-xs font-semibold text-white focus:border-lime-400 focus:outline-none"
+                  >
+                    {PLAN_DURATION_PRESETS.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Choix rapide de durée intégré au même bloc */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] uppercase font-bold text-white/45 mr-1">
+                    Durée :
+                  </span>
+                  {[
+                    { m: 1, label: "1 mois" },
+                    { m: 3, label: "3 mois" },
+                    { m: 6, label: "6 mois" },
+                    { m: 12, label: "12 mois" },
+                  ].map(({ m, label }) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => applyDuration(m)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                        durationMonths === m
+                          ? "bg-lime-400 text-black"
+                          : "border border-white/10 bg-white/5 text-white/75 hover:border-lime-400/50 hover:text-white"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Résumé automatique des dates (sans obliger à saisir 2 champs) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-lime-400/25 bg-lime-400/5 px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2 text-lime-200">
+                    <Calendar size={14} className="text-lime-400 shrink-0" />
+                    <span>
+                      Validité auto :{" "}
+                      <strong className="text-white">{formatAdminDate(startDate)}</strong> →{" "}
+                      <strong className="text-lime-300">{formatAdminDate(endDate)}</strong>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomDates((v) => !v)}
+                    className="text-[11px] font-semibold text-white/60 underline hover:text-white"
+                  >
+                    {showCustomDates ? "Masquer les dates" : "Ajuster manuellement"}
+                  </button>
+                </div>
+
+                {showCustomDates && (
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-white/60">
+                        Date début
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={startDate}
+                        onChange={(e) => {
+                          const newStart = e.target.value;
+                          setStartDate(newStart);
+                          if (newStart) {
+                            setEndDate(computeEndDateISO(newStart, durationMonths));
+                          }
+                        }}
+                        className="mt-1 w-full rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white focus:border-lime-400 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-white/60">
+                        Date d&apos;expiration *
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={endDate}
+                        onChange={(e) => setEndDate(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white focus:border-lime-400 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -610,7 +752,10 @@ export default function GymMembersTab({
         <MemberBadgeCardModal
           member={badgeMember}
           onClose={() => setBadgeMember(null)}
-          onMemberUpdated={(updated) => setBadgeMember(updated)}
+          onMemberUpdated={(updated) => {
+            setBadgeMember(updated);
+            void onRefreshLeads();
+          }}
         />
       )}
     </div>
