@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Users, X, Eye, QrCode, CreditCard, UserCheck, Camera, Calendar } from "lucide-react";
+import { Users, X, Eye, QrCode, CreditCard, UserCheck, Camera, Calendar, Printer } from "lucide-react";
 import type { Member, Payment, Attendance } from "@/lib/gym-store";
 import type { Lead } from "@/lib/leads-store";
 import MemberBadgeCardModal from "./MemberBadgeCardModal";
+import MemberCardsPrintModal from "./MemberCardsPrintModal";
 import MemberDetailsDrawer from "./MemberDetailsDrawer";
 import GymRelancesTab from "./GymRelancesTab";
 import LeadsTab from "./LeadsTab";
@@ -89,6 +90,8 @@ export default function GymMembersTab({
   const [editingMember, setEditingMember] = useState<Member | null>(null);
   const [badgeMember, setBadgeMember] = useState<Member | null>(null);
   const [drawerMember, setDrawerMember] = useState<Member | null>(null);
+  const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
+  const [isPrintCenterOpen, setIsPrintCenterOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Form State
@@ -306,13 +309,29 @@ export default function GymMembersTab({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="rounded-xl bg-lime-400 px-4 py-2 text-xs font-bold text-black transition hover:bg-lime-300"
-            >
-              + Inscrire un membre
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsPrintCenterOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-lime-400/35 bg-lime-400/10 px-3.5 py-2 text-xs font-bold text-lime-300 transition hover:bg-lime-400 hover:text-black"
+                title="Imprimer sur planche A4 (taille réelle) ou télécharger un Pack ZIP pour un imprimeur"
+              >
+                <Printer size={14} />
+                <span>
+                  {selectedCardIds.length > 0
+                    ? `Tirer les cartes (${selectedCardIds.length})`
+                    : "Tirer les cartes"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="rounded-xl bg-lime-400 px-4 py-2 text-xs font-bold text-black transition hover:bg-lime-300"
+              >
+                + Inscrire un membre
+              </button>
+            </div>
           </div>
 
           {/* ── LISTE DES MEMBRES ─────────────────────────────────────── */}
@@ -333,7 +352,25 @@ export default function GymMembersTab({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-white/10 bg-black/40 text-xs font-semibold text-white/60">
-                    <th className="py-3 px-5">Adhérent</th>
+                    <th className="w-10 py-3 pl-5 pr-2">
+                      <input
+                        type="checkbox"
+                        aria-label="Sélectionner tous les membres affichés"
+                        checked={
+                          filteredMembers.length > 0 &&
+                          filteredMembers.every((m) => selectedCardIds.includes(m.id))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedCardIds(filteredMembers.map((m) => m.id));
+                          } else {
+                            setSelectedCardIds([]);
+                          }
+                        }}
+                        className="h-3.5 w-3.5 rounded border-white/20 bg-black accent-lime-400 cursor-pointer"
+                      />
+                    </th>
+                    <th className="py-3 px-4">Adhérent</th>
                     <th className="py-3 px-4">Formule</th>
                     <th className="py-3 px-4">Échéance</th>
                     <th className="py-3 px-4">Statut</th>
@@ -354,8 +391,26 @@ export default function GymMembersTab({
                         onClick={() => setDrawerMember(member)}
                         className="cursor-pointer transition hover:bg-white/[0.03]"
                       >
+                        <td
+                          className="w-10 py-3.5 pl-5 pr-2"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`Sélectionner la carte de ${member.full_name}`}
+                            checked={selectedCardIds.includes(member.id)}
+                            onChange={() =>
+                              setSelectedCardIds((prev) =>
+                                prev.includes(member.id)
+                                  ? prev.filter((id) => id !== member.id)
+                                  : [...prev, member.id]
+                              )
+                            }
+                            className="h-3.5 w-3.5 rounded border-white/20 bg-black accent-lime-400 cursor-pointer"
+                          />
+                        </td>
                         {/* Photo + Nom & Téléphone */}
-                        <td className="py-3.5 px-5">
+                        <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
                             {member.photo_url ? (
                               // eslint-disable-next-line @next/next/no-img-element
@@ -756,6 +811,16 @@ export default function GymMembersTab({
             setBadgeMember(updated);
             void onRefreshLeads();
           }}
+        />
+      )}
+
+      {/* Centre de Tirage Planche A4 & Pack ZIP Imprimeur */}
+      {isPrintCenterOpen && (
+        <MemberCardsPrintModal
+          isOpen={isPrintCenterOpen}
+          members={members}
+          initialSelectedIds={selectedCardIds}
+          onClose={() => setIsPrintCenterOpen(false)}
         />
       )}
     </div>

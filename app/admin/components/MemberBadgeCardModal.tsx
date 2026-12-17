@@ -1,69 +1,38 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
-import QRCode from "qrcode";
-import { X, RefreshCw, Printer, Share2, MessageSquare, Download, AlertTriangle, CheckCircle2, Copy, Camera } from "lucide-react";
+import {
+  X,
+  RefreshCw,
+  Printer,
+  Share2,
+  MessageSquare,
+  Download,
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
+  Camera,
+  Scissors,
+} from "lucide-react";
 import type { Member } from "@/lib/gym-store";
 import { formatSenegalPhoneForWhatsApp } from "@/lib/whatsapp";
 import { logger } from "@/lib/logger";
 import { formatMemberNumber } from "./ui/AdminFormatters";
 import { regenerateMemberQrTokenAction, updateMemberPhotoAction } from "@/app/actions/gym-actions";
-import { compressMemberPhotoFile, getMemberInitials } from "@/lib/member-photo";
+import { compressMemberPhotoFile } from "@/lib/member-photo";
+import {
+  formatMemberSince,
+  generateMemberQrDataUrl,
+  openCalibratedPrintWindow,
+  renderA4SheetsHD,
+  renderMemberCardHD,
+  type RenderedMemberCard,
+} from "@/lib/member-card-renderer";
 
 interface MemberBadgeCardModalProps {
   member: Member | null;
   onClose: () => void;
   onMemberUpdated?: (updated: Member) => void;
-}
-
-// Résolution 2x ultra haute définition (ratio strict 85.6 x 54 mm = 1.585)
-const CARD_WIDTH = 2024;
-const CARD_HEIGHT = 1276;
-
-/** Formate "Membre depuis MM/AAAA" */
-function formatMemberSince(dateStr?: string | null): string {
-  if (!dateStr) return "";
-  try {
-    const trimmed = dateStr.trim();
-    const match = trimmed.match(/^(\d{4})-(\d{2})/);
-    if (match) {
-      return `${match[2]}/${match[1]}`;
-    }
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      const month = String(d.getMonth() + 1).padStart(2, "0");
-      const year = d.getFullYear();
-      return `${month}/${year}`;
-    }
-  } catch {
-    // Ignorer
-  }
-  return "";
-}
-
-/** Ajuste dynamiquement la taille du texte ou tronque pour éviter tout débordement */
-function fitText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  initialSize: number,
-  minSize: number
-): { size: number; text: string } {
-  let size = initialSize;
-  while (size >= minSize) {
-    ctx.font = `bold ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-    if (ctx.measureText(text).width <= maxWidth) {
-      return { size, text };
-    }
-    size -= 2;
-  }
-  // Si encore trop grand à la taille minimale, tronquer avec ellipse
-  ctx.font = `bold ${minSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-  let truncated = text;
-  while (truncated.length > 2 && ctx.measureText(truncated + "…").width > maxWidth) {
-    truncated = truncated.slice(0, -1);
-  }
-  return { size: minSize, text: truncated + "…" };
 }
 
 export default function MemberBadgeCardModal({
@@ -77,8 +46,9 @@ export default function MemberBadgeCardModal({
       ? overrideMember
       : initialMember;
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
-  
-  // Fichier PNG et URL pré-générés à l'avance pour navigator.share synchrone
+
+  // Fichier PNG et carte pré-générés à l'avance pour navigator.share synchrone
+  const [preparedCard, setPreparedCard] = useState<RenderedMemberCard | null>(null);
   const [preparedFile, setPreparedFile] = useState<File | null>(null);
   const [preparedDataUrl, setPreparedDataUrl] = useState<string>("");
   const [preparedKey, setPreparedKey] = useState<string>("");
@@ -86,7 +56,10 @@ export default function MemberBadgeCardModal({
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isSavingPhoto, setIsSavingPhoto] = useState(false);
   const [showRegenConfirm, setShowRegenConfirm] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "info" | "error"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "info" | "error";
+    text: string;
+  } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -114,314 +87,18 @@ export default function MemberBadgeCardModal({
     }
   };
 
-  // 1. Génération du QR Code HD (noir sur fond blanc, marge >= 4 modules)
+  // 1. Génération du QR Code HD
   useEffect(() => {
     if (!member) return;
-
-    // Le QR code contient EXCLUSIVEMENT le jeton opaque sécurisé
-    const token = member.qr_token || member.id;
-
-    QRCode.toDataURL(token, {
-      width: 700,
-      margin: 4, // 4 modules de marge blanche stricts
-      color: {
-        dark: "#000000",
-        light: "#ffffff",
-      },
-      errorCorrectionLevel: "H",
-    })
+    generateMemberQrDataUrl(member)
       .then((url) => setQrDataUrl(url))
       .catch((err) => logger.error({ err }, "Erreur génération QR Code membre"));
   }, [member]);
 
-  // 2. Rendu de la carte HD (2024 x 1276 px) sur canvas
-  const renderCardToCanvas = useCallback(async (): Promise<{ dataUrl: string; blob: Blob } | null> => {
+  // 2. Rendu de la carte HD (2024 x 1276 px) via le moteur partagé
+  const renderCard = useCallback(async (): Promise<RenderedMemberCard | null> => {
     if (!member || !qrDataUrl) return null;
-
-    try {
-      if (typeof document !== "undefined" && document.fonts) {
-        await document.fonts.ready;
-      }
-    } catch {
-      // Ignorer si l'API des polices n'est pas disponible
-    }
-
-    const canvas = canvasRef.current || document.createElement("canvas");
-    canvas.width = CARD_WIDTH;
-    canvas.height = CARD_HEIGHT;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-
-    // Fond sombre épuré avec halo athlétique
-    const bgGrad = ctx.createLinearGradient(0, 0, CARD_WIDTH, CARD_HEIGHT);
-    bgGrad.addColorStop(0, "#141619");
-    bgGrad.addColorStop(0.55, "#0d0e11");
-    bgGrad.addColorStop(1, "#070809");
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
-
-    // Motif géométrique athlétique subtil en filigrane (bandes obliques)
-    ctx.save();
-    ctx.strokeStyle = "rgba(163, 230, 53, 0.035)";
-    ctx.lineWidth = 28;
-    for (let x = -400; x < CARD_WIDTH + 600; x += 110) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x - 450, CARD_HEIGHT);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Bordure extérieure sobre
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, CARD_WIDTH - 6, CARD_HEIGHT - 6);
-
-    // Liseré supérieur sport lime + ambre
-    const topBarGrad = ctx.createLinearGradient(0, 0, CARD_WIDTH, 0);
-    topBarGrad.addColorStop(0, "#a3e635");
-    topBarGrad.addColorStop(0.7, "#84cc16");
-    topBarGrad.addColorStop(1, "#f59e0b");
-    ctx.fillStyle = topBarGrad;
-    ctx.fillRect(0, 0, CARD_WIDTH, 16);
-
-    // ── EN-TÊTE : MARQUE SAMBA FITNESS & NUMÉRO ───────────────────────
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 68px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText("SAMBA", 100, 130);
-
-    const sambaWidth = ctx.measureText("SAMBA ").width;
-    ctx.fillStyle = "#a3e635";
-    ctx.fillText("FITNESS", 100 + sambaWidth, 130);
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
-    ctx.font = "600 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.letterSpacing = "4px";
-    ctx.fillText("SALLE DE SPORT • NDIOUM, SÉNÉGAL", 100, 180);
-    ctx.letterSpacing = "0px";
-
-    // Badge Numéro de membre court (ex: SF-0001)
-    const memberNumText = formatMemberNumber(member.member_number, member.id);
-    const numBoxWidth = 340;
-    const numBoxHeight = 90;
-    const numX = CARD_WIDTH - 100 - numBoxWidth;
-    const numY = 70;
-
-    ctx.fillStyle = "rgba(163, 230, 53, 0.12)";
-    ctx.strokeStyle = "rgba(163, 230, 53, 0.45)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(numX, numY, numBoxWidth, numBoxHeight, 18);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#a3e635";
-    ctx.font = "bold 44px 'Courier New', monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(memberNumText, numX + numBoxWidth / 2, numY + 60);
-    ctx.textAlign = "left";
-
-    // Ligne séparatrice sous l'en-tête
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(100, 228);
-    ctx.lineTo(CARD_WIDTH - 100, 228);
-    ctx.stroke();
-
-    // ── COLONNE GAUCHE : PORTRAIT 320x320 + MÉTADONNÉES + NOM PLEINE LARGEUR ─
-    const qrContainerSize = 660;
-    const qrContainerX = CARD_WIDTH - 100 - qrContainerSize; // 1264
-    const qrContainerY = 285;
-    const leftColumnWidth = qrContainerX - 100 - 74; // 1090 px libres sans jamais toucher le QR
-
-    const photoSize = 320;
-    const photoX = 100;
-    const photoY = 285;
-    let drewPhoto = false;
-
-    if (member.photo_url) {
-      try {
-        const photoImg = new Image();
-        photoImg.crossOrigin = "anonymous";
-        photoImg.src = member.photo_url;
-        await new Promise((resolve, reject) => {
-          if (photoImg.complete) resolve(null);
-          else {
-            photoImg.onload = () => resolve(null);
-            photoImg.onerror = () => reject(new Error("photo load error"));
-          }
-        });
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(photoX, photoY, photoSize, photoSize, 40);
-        ctx.clip();
-        ctx.drawImage(photoImg, photoX, photoY, photoSize, photoSize);
-        ctx.restore();
-
-        // Double encadrement VIP vert lime autour de la photo
-        ctx.strokeStyle = "#a3e635";
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.roundRect(photoX, photoY, photoSize, photoSize, 40);
-        ctx.stroke();
-
-        drewPhoto = true;
-      } catch {
-        drewPhoto = false;
-      }
-    }
-
-    if (!drewPhoto) {
-      // Médaillon monogramme élégant si la photo n'a pas encore été prise
-      const avatarGrad = ctx.createLinearGradient(photoX, photoY, photoX + photoSize, photoY + photoSize);
-      avatarGrad.addColorStop(0, "#1c2026");
-      avatarGrad.addColorStop(1, "#101216");
-      ctx.fillStyle = avatarGrad;
-      ctx.beginPath();
-      ctx.roundRect(photoX, photoY, photoSize, photoSize, 40);
-      ctx.fill();
-
-      ctx.strokeStyle = "rgba(163, 230, 53, 0.4)";
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.roundRect(photoX, photoY, photoSize, photoSize, 40);
-      ctx.stroke();
-
-      ctx.fillStyle = "#a3e635";
-      ctx.font = "bold 108px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(getMemberInitials(member.full_name), photoX + photoSize / 2, photoY + 200);
-      ctx.textAlign = "left";
-    }
-
-    // Informations à droite du portrait (x = 464)
-    const metaX = photoX + photoSize + 44;
-
-    // Pill "CARTE MEMBRE OFFICIELLE"
-    ctx.fillStyle = "rgba(163, 230, 53, 0.13)";
-    ctx.strokeStyle = "rgba(163, 230, 53, 0.45)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(metaX, 300, 390, 54, 27);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#a3e635";
-    ctx.beginPath();
-    ctx.arc(metaX + 28, 327, 7, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#bef264";
-    ctx.font = "bold 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText("CARTE MEMBRE OFFICIELLE", metaX + 48, 335);
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
-    ctx.font = "bold 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText("IDENTIFIANT CLUB", metaX, 425);
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 44px 'Courier New', monospace";
-    ctx.fillText(memberNumText, metaX, 478);
-
-    const memberSince = formatMemberSince(member.created_at || member.start_date);
-    if (memberSince) {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.62)";
-      ctx.font = "600 27px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText(`Membre depuis ${memberSince}`, metaX, 550);
-    }
-
-    // Titulaire en grand sur toute la largeur de la colonne gauche (1090 px)
-    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
-    ctx.font = "bold 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText("TITULAIRE DE LA CARTE", 100, 695);
-
-    const displayFullName = member.full_name.trim().toUpperCase();
-    const fitted = fitText(ctx, displayFullName, leftColumnWidth, 74, 38);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `bold ${fitted.size}px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
-    ctx.fillText(fitted.text, 100, 785);
-
-    // Bandeau de sécurité anti-fraude sous le nom
-    ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
-    ctx.strokeStyle = "rgba(163, 230, 53, 0.28)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(100, 860, leftColumnWidth, 74, 18);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#a3e635";
-    ctx.beginPath();
-    ctx.arc(136, 897, 8, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.82)";
-    ctx.font = "600 23px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText("Carte personnelle & incessible  •  Identité vérifiée à l'entrée", 162, 905);
-
-    // ── SECTION DROITE : QR CODE SÉCURISÉ (Contraste maximal) ───────────
-    const qrImage = new Image();
-    qrImage.src = qrDataUrl;
-    await new Promise((resolve) => {
-      if (qrImage.complete) resolve(null);
-      else qrImage.onload = () => resolve(null);
-    });
-
-    // Boîte blanche nette avec ombre douce
-    ctx.save();
-    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
-    ctx.shadowBlur = 32;
-    ctx.shadowOffsetY = 12;
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.roundRect(qrContainerX, qrContainerY, qrContainerSize, qrContainerSize, 32);
-    ctx.fill();
-    ctx.restore();
-
-    const qrPadding = 32;
-    ctx.drawImage(
-      qrImage,
-      qrContainerX + qrPadding,
-      qrContainerY + qrPadding,
-      qrContainerSize - qrPadding * 2,
-      qrContainerSize - qrPadding * 2
-    );
-
-    // Libellé sous QR
-    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-    ctx.font = "bold 23px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("SCANNER À L'ACCUEIL", qrContainerX + qrContainerSize / 2, qrContainerY + qrContainerSize + 52);
-    ctx.textAlign = "left";
-
-    // ── PIED DE CARTE SÉPARÉ : DEUX ZONES DISTINCTES SANS CHEVAUCHEMENT ─
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(100, 1132);
-    ctx.lineTo(CARD_WIDTH - 100, 1132);
-    ctx.stroke();
-
-    // Zone gauche : Adresse de la salle
-    ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
-    ctx.font = "500 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("Samba Fitness • Route nationale, face à la Mairie, Ndioum", 100, 1198);
-
-    // Zone droite : Téléphone officiel
-    ctx.fillStyle = "#a3e635";
-    ctx.font = "bold 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText("Tél : +221 78 957 35 53", CARD_WIDTH - 100, 1198);
-    ctx.textAlign = "left";
-
-    const dataUrl = canvas.toDataURL("image/png");
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), "image/png"));
-    if (!blob) return null;
-
-    return { dataUrl, blob };
+    return renderMemberCardHD(member, qrDataUrl, canvasRef.current);
   }, [member, qrDataUrl]);
 
   const currentCardKey =
@@ -438,10 +115,11 @@ export default function MemberBadgeCardModal({
       return;
     }
 
-    renderCardToCanvas().then((res) => {
+    renderCard().then((res) => {
       if (isCancelled || !res) return;
-      const fileName = `carte-samba-${member.full_name.toLowerCase().replace(/[^a-z0-9]/g, "-")}.png`;
+      const fileName = `${res.safeFileBase}.png`;
       const file = new File([res.blob], fileName, { type: "image/png" });
+      setPreparedCard(res);
       setPreparedFile(file);
       setPreparedDataUrl(res.dataUrl);
       setPreparedKey(currentCardKey);
@@ -450,19 +128,21 @@ export default function MemberBadgeCardModal({
     return () => {
       isCancelled = true;
     };
-  }, [member, qrDataUrl, currentCardKey, renderCardToCanvas]);
+  }, [member, qrDataUrl, currentCardKey, renderCard]);
 
   if (!member) return null;
 
   const memberNumFormatted = formatMemberNumber(member.member_number, member.id);
   const memberSince = formatMemberSince(member.created_at || member.start_date);
 
-  // Téléchargement de secours
+  // Téléchargement direct PNG 600 DPI
   const triggerDownload = (msg = "Image téléchargée. Joignez-la dans WhatsApp.") => {
     if (!preparedDataUrl && !preparedFile) return;
     try {
       const url = preparedDataUrl || (preparedFile ? URL.createObjectURL(preparedFile) : "");
-      const fileName = `carte-samba-${member.full_name.toLowerCase().replace(/[^a-z0-9]/g, "-")}.png`;
+      const fileName = preparedCard
+        ? `${preparedCard.safeFileBase}.png`
+        : `carte-samba-${member.full_name.toLowerCase().replace(/[^a-z0-9]/g, "-")}.png`;
       const link = document.createElement("a");
       link.href = url;
       link.download = fileName;
@@ -477,6 +157,37 @@ export default function MemberBadgeCardModal({
     }
   };
 
+  // Impression sur imprimante A4 classique à taille exacte 85,6 x 54 mm + traits de découpe
+  const handlePrintOnA4 = async () => {
+    if (!preparedCard) return;
+    const sheets = await renderA4SheetsHD([preparedCard]);
+    if (sheets.length === 0) return;
+    const ok = openCalibratedPrintWindow({
+      mode: "a4",
+      imageUrls: [sheets[0].dataUrl],
+      title: `Carte A4 Taille Réelle — ${member.full_name}`,
+    });
+    if (!ok) {
+      setFeedback({
+        type: "error",
+        text: "Autorisez la fenêtre pop-up dans votre navigateur pour lancer l'impression.",
+      });
+    }
+  };
+
+  // Impression directe sur imprimante à badges PVC (85,6 x 54 mm sans marge)
+  const handlePrintOnPvc = () => {
+    if (!preparedDataUrl) return;
+    const ok = openCalibratedPrintWindow({
+      mode: "pvc",
+      imageUrls: [preparedDataUrl],
+      title: `Badge PVC 85.6x54mm — ${member.full_name}`,
+    });
+    if (!ok) {
+      window.print();
+    }
+  };
+
   // Gestionnaire de clic immédiat pour navigator.share (AUCUN await avant l'appel !)
   const handleShareCard = () => {
     if (!preparedFile) {
@@ -484,7 +195,6 @@ export default function MemberBadgeCardModal({
       return;
     }
 
-    // 1. Si navigator.share et canShare supportent les fichiers (smartphone moderne en HTTPS)
     if (
       typeof navigator !== "undefined" &&
       typeof navigator.share === "function" &&
@@ -503,22 +213,18 @@ export default function MemberBadgeCardModal({
         })
         .catch((err: unknown) => {
           const error = err as Error;
-          // Si l'utilisateur clique sur "Annuler" dans la feuille de partage, ignorer silencieusement
           if (error?.name === "AbortError") {
             return;
           }
           console.error("Erreur navigator.share :", err);
-          // Toute autre erreur bascule sur le téléchargement assisté
           triggerDownload("Partage direct indisponible. Image téléchargée, joignez-la dans WhatsApp.");
         });
       return;
     }
 
-    // 2. Si le partage de fichier n'est pas supporté (ex: desktop Chrome/Firefox)
     triggerDownload("Image téléchargée. Joignez-la dans WhatsApp.");
   };
 
-  // Action : Message WhatsApp texte seul avec format 221
   const cleanPhone = formatSenegalPhoneForWhatsApp(member.phone);
   const whatsappTextUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
     `*SAMBA FITNESS NDIOUM*\n\n` +
@@ -530,7 +236,6 @@ export default function MemberBadgeCardModal({
       `Bon entraînement chez SAMBA FITNESS !`
   )}`;
 
-  // Action : Régénérer le QR Code (invalidation de l'ancien)
   const handleConfirmRegenerate = async () => {
     setIsRegenerating(true);
     try {
@@ -555,39 +260,6 @@ export default function MemberBadgeCardModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <style>{`
-        @media print {
-          body * {
-            visibility: hidden !important;
-          }
-          #printable-member-badge,
-          #printable-member-badge * {
-            visibility: visible !important;
-          }
-          #printable-member-badge {
-            position: fixed !important;
-            left: 0 !important;
-            top: 0 !important;
-            width: 85.6mm !important;
-            height: 54mm !important;
-            max-width: 85.6mm !important;
-            max-height: 54mm !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            border-radius: 0 !important;
-            border: none !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-            box-shadow: none !important;
-          }
-          @page {
-            size: 85.6mm 54mm;
-            margin: 0;
-          }
-        }
-      `}</style>
-
-      {/* Canvas invisible haute définition (2024 x 1276 px) */}
       <canvas ref={canvasRef} className="hidden" />
 
       <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-xl border border-white/15 bg-[#121214] p-5 shadow-2xl">
@@ -620,7 +292,7 @@ export default function MemberBadgeCardModal({
                 </button>
               </h3>
               <p className="text-[11px] text-white/50">
-                Format carte bancaire (85,6 × 54 mm) • Jeton opaque sécurisé
+                Format carte bancaire CR80 (85,6 × 54 mm • 600 DPI)
               </p>
             </div>
           </div>
@@ -634,7 +306,6 @@ export default function MemberBadgeCardModal({
           </button>
         </div>
 
-        {/* Retours visibles (Succès, Téléchargement, Erreur) */}
         {feedback && (
           <div
             className={`mt-3 flex items-center gap-2 rounded-md px-3 py-2 text-xs animate-fade-in ${
@@ -650,7 +321,7 @@ export default function MemberBadgeCardModal({
           </div>
         )}
 
-        {/* ── APERÇU RÉEL PIXEL-POUR-PIXEL DE LA CARTE HD (2024 × 1276 px, Ratio ISO 85.6 × 54 mm) ── */}
+        {/* ── APERÇU RÉEL PIXEL-POUR-PIXEL DE LA CARTE HD ─────────────────── */}
         <div
           id="printable-member-badge"
           className="mt-4 relative overflow-hidden rounded-2xl border border-white/15 bg-[#0d0e11] shadow-2xl flex items-center justify-center"
@@ -740,9 +411,9 @@ export default function MemberBadgeCardModal({
           </button>
         </div>
 
-        {/* ── ACTIONS : ENVOI, WHATSAPP, IMPRESSION, IMAGE HD, RÉGÉNÉRATION ─ */}
+        {/* ── ACTIONS : ENVOI, IMPRESSION A4 / PVC, IMAGE HD IMPRIMEUR ─────── */}
         <div className="mt-4 space-y-2">
-          {/* Boutons principaux */}
+          {/* Envoi digital au membre */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               id="btn-share-member-card"
@@ -753,7 +424,7 @@ export default function MemberBadgeCardModal({
               title="Partage la carte PNG via le smartphone (navigator.share) ou la télécharge sur PC"
             >
               <Share2 size={14} strokeWidth={2} />
-              <span>{isPreparing ? "Préparation…" : "Envoyer la carte"}</span>
+              <span>{isPreparing ? "Préparation…" : "Envoyer la carte (WhatsApp)"}</span>
             </button>
 
             <a
@@ -764,38 +435,54 @@ export default function MemberBadgeCardModal({
               title="Ouvre WhatsApp avec le message récapitulatif textuel"
             >
               <MessageSquare size={14} strokeWidth={2} />
-              <span>Message WhatsApp (texte seul)</span>
+              <span>Message WhatsApp (texte)</span>
             </a>
           </div>
 
-          {/* Outils secondaires */}
-          <div className="grid grid-cols-3 gap-2 pt-1 border-t border-white/5">
+          {/* Impression physique & Fichier Imprimeur */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1.5 border-t border-white/5">
             <button
               type="button"
-              onClick={() => window.print()}
-              className="flex items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-medium text-white hover:bg-white/10 transition"
-              title="Imprime la carte seule au format 85.6 x 54 mm"
+              disabled={isPreparing}
+              onClick={() => void handlePrintOnA4()}
+              className="flex items-center justify-center gap-1.5 rounded-md border border-lime-400/30 bg-lime-400/10 px-2.5 py-2 text-xs font-semibold text-lime-300 hover:bg-lime-400 hover:text-black transition disabled:opacity-50"
+              title="Imprime sur une feuille A4 normale à la vraie taille carte bancaire (85,6 × 54 mm) avec repères de découpe"
             >
-              <Printer size={13} />
-              <span>Imprimer</span>
+              <Scissors size={13} />
+              <span>Imprimer A4</span>
             </button>
 
             <button
               type="button"
-              onClick={() => triggerDownload("Image haute définition téléchargée.")}
+              disabled={isPreparing}
+              onClick={handlePrintOnPvc}
+              className="flex items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-medium text-white hover:bg-white/10 transition disabled:opacity-50"
+              title="Imprime directement sur une imprimante à badges PVC (85,6 × 54 mm sans marge)"
+            >
+              <Printer size={13} />
+              <span>Badge PVC</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                triggerDownload(
+                  "Fichier 600 DPI téléchargé (prêt à envoyer à un imprimeur PVC)."
+                )
+              }
               disabled={isPreparing}
               className="flex items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-medium text-white hover:bg-white/10 transition disabled:opacity-50"
-              title="Télécharger l'image PNG haute définition (2024 x 1276 px)"
+              title="Télécharge le fichier PNG 600 DPI prêt pour un imprimeur professionnel"
             >
               <Download size={13} />
-              <span>Image HD</span>
+              <span>Fichier HD</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowRegenConfirm(true)}
               className="flex items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-medium text-white/70 hover:bg-white/10 hover:text-white transition"
-              title="Génère un nouveau jeton QR si la carte a été égarée ou compromise"
+              title="Génère un nouveau jeton QR si la carte a été perdue"
             >
               <RefreshCw size={13} />
               <span>Régénérer</span>

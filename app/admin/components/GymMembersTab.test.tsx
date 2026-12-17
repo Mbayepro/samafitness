@@ -116,4 +116,16 @@ describe("GymMembersTab", () => {
       expect(payload.end_date > payload.start_date).toBe(true);
     });
   });
+
+  it("permet de cocher des membres pour tirer leurs cartes physiques", () => {
+    render(<GymMembersTab {...defaultProps} />);
+    expect(screen.getByRole("button", { name: /Tirer les cartes/i })).toBeInTheDocument();
+
+    const checkbox = screen.getByLabelText("Sélectionner la carte de Mamadou Sy");
+    fireEvent.click(checkbox);
+
+    expect(
+      screen.getByRole("button", { name: /Tirer les cartes \(1\)/i })
+    ).toBeInTheDocument();
+  });
 });
