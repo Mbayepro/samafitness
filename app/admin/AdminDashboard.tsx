@@ -138,7 +138,7 @@ export default function AdminDashboard({ admin }: { admin: AdminContext }) {
       />
       <AdminFeedbackToast feedback={feedback} />
 
-      <div className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-7xl px-3 pt-4 pb-24 sm:px-6 sm:pt-8 sm:pb-28">
         <AdminTabs
           activeTab={activeTab}
           onSelectTab={selectTab}

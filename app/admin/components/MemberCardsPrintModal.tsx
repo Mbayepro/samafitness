@@ -263,8 +263,8 @@ export default function MemberCardsPrintModal({
   const currentSheet = renderedSheets[activeSheetIdx] || null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-5 backdrop-blur-sm">
-      <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#121214] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-black/85 p-3 sm:p-5 backdrop-blur-sm">
+      <div className="my-auto flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#121214] shadow-2xl">
         {/* ── EN-TÊTE ───────────────────────────────────────────────────── */}
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-3">

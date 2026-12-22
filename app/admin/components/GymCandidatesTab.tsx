@@ -542,8 +542,8 @@ export default function GymCandidatesTab({
 
       {/* ── MODALE NOTE INTERNE ──────────────────────────────────────── */}
       {activeCandidateForNotes && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#141416] p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-4 backdrop-blur-sm">
+          <div className="my-auto w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-white/15 bg-[#141416] p-6 shadow-2xl space-y-4">
             <div>
               <h3 className="text-base font-bold text-white">
                 Note interne — {activeCandidateForNotes.full_name}

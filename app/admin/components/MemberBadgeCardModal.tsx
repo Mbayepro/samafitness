@@ -259,10 +259,10 @@ export default function MemberBadgeCardModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-4 backdrop-blur-sm">
       <canvas ref={canvasRef} className="hidden" />
 
-      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-xl border border-white/15 bg-[#121214] p-5 shadow-2xl">
+      <div className="my-auto w-full max-w-lg max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl border border-white/15 bg-[#121214] p-5 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2">

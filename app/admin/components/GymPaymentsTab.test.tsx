@@ -46,11 +46,15 @@ describe("GymPaymentsTab", () => {
     expect(screen.getAllByText("Wave").length).toBeGreaterThan(0);
   });
 
-  it("ouvre la modale d'enregistrement de paiement", () => {
+  it("ouvre la modale d'enregistrement de paiement avec défilement vertical sur petits écrans", () => {
     render(<GymPaymentsTab {...defaultProps} />);
     const addBtn = screen.getByText(/\+ Encaisser un Paiement/i);
     fireEvent.click(addBtn);
-    expect(screen.getByText(/Enregistrer un paiement & prolonger/i)).toBeInTheDocument();
+    const heading = screen.getByText(/Enregistrer un paiement & prolonger/i);
+    expect(heading).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Confirmer le règlement/i })).toBeInTheDocument();
+    const modalCard = heading.closest("div.overflow-y-auto");
+    expect(modalCard).not.toBeNull();
   });
 
   it("affiche les sous-vues Entrées / Sorties pour le super-admin et permet de basculer", () => {

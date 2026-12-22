@@ -70,8 +70,8 @@ export default function ConvertLeadModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-white/15 bg-[#121212] p-6 shadow-2xl text-white">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-4 backdrop-blur-sm">
+      <div className="my-auto w-full max-w-lg max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl border border-white/15 bg-[#121212] p-5 sm:p-6 shadow-2xl text-white">
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
           <div>
             <span className="rounded-full bg-lime-400/10 border border-lime-400/30 px-2.5 py-0.5 text-[10px] font-black uppercase text-lime-400">

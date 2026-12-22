@@ -15,11 +15,16 @@
   --font-sans: var(--font-body);
 }
 
+html {
+  overflow-x: clip;
+}
+
 body {
   background: #080808;
   color: #f4f4f4;
   font-family: var(--font-body), system-ui, sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
