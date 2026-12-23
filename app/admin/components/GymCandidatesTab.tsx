@@ -23,7 +23,6 @@ import type { Candidate, CandidateStatus } from "@/lib/candidates-store";
 import {
   JOB_POSITIONS,
   JOB_POSITION_LABELS,
-  type JobPosition,
 } from "@/lib/validations/gym";
 import { formatSenegalPhoneForWhatsApp } from "@/lib/whatsapp";
 import type { FeedbackKind } from "@/app/admin/admin-types";

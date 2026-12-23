@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useActionState, useRef } from "react";
+import { useState, useActionState, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -106,16 +106,14 @@ export default function RecruitmentForm({
     submitApplicationAction,
     initialState
   );
-  const [isOpen, setIsOpen] = useState(recruitmentOpen);
+  const isOpen = useSyncExternalStore(
+    () => () => {},
+    () => recruitmentOpen && isRecruitmentOpen(),
+    () => recruitmentOpen
+  );
   const [selectedPosition, setSelectedPosition] = useState<JobPosition>("coach");
   const [fileName, setFileName] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!isRecruitmentOpen()) {
-      setIsOpen(false);
-    }
-  }, []);
 
   if (!isOpen) {
     return (

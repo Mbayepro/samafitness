@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
 import { useSiteData } from "@/lib/site-context";
@@ -10,12 +10,13 @@ export default function Navbar({ recruitmentOpen = true }: { recruitmentOpen?: b
   const SITE_DATA = useSiteData();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [showRecruitment, setShowRecruitment] = useState(recruitmentOpen);
+  const showRecruitment = useSyncExternalStore(
+    () => () => {},
+    () => recruitmentOpen && isRecruitmentOpen(),
+    () => recruitmentOpen
+  );
 
   useEffect(() => {
-    if (!isRecruitmentOpen()) {
-      setShowRecruitment(false);
-    }
     const handleScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);

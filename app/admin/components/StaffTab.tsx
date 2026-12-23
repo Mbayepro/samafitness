@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { ShieldCheck, UserCheck, X, Sparkles } from "lucide-react";
 import {
   listStaffAccountsAction,
@@ -29,7 +29,7 @@ export default function StaffTab({ currentAdminEmail, showFeedback }: StaffTabPr
   const [role, setRole] = useState<"receptionist" | "super_admin">("receptionist");
   const [showPassword, setShowPassword] = useState(false);
 
-  const loadStaff = async () => {
+  const loadStaff = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
@@ -47,11 +47,33 @@ export default function StaffTab({ currentAdminEmail, showFeedback }: StaffTabPr
     } finally {
       setLoading(false);
     }
-  };
+  }, [showFeedback]);
 
   useEffect(() => {
-    void loadStaff();
-  }, []);
+    let cancelled = false;
+    listStaffAccountsAction()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.success) {
+          setStaffList(res.staff);
+        } else {
+          setLoadError(res.error || "Impossible de charger les comptes");
+          showFeedback("error", res.error);
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : "Erreur de connexion au serveur";
+        setLoadError(msg);
+        showFeedback("error", msg);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showFeedback]);
 
   const generatePassword = () => {
     const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#$%";

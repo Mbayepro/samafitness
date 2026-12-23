@@ -92,7 +92,8 @@ export default function AdminDashboard({ admin }: { admin: AdminContext }) {
     } catch {
       // Ignorer
     }
-    window.location.href = "/admin/login";
+    router.replace("/admin/login");
+    router.refresh();
   };
 
   const selectTab = (tab: TabKey) => {

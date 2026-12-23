@@ -42,7 +42,10 @@ describe("admin-actions", () => {
       isDemo: false,
     });
 
-    const res = await updateLeadStatusAction("lead_123", "statut_inconnu" as any);
+    const invalidStatus = "statut_inconnu" as unknown as Parameters<
+      typeof updateLeadStatusAction
+    >[1];
+    const res = await updateLeadStatusAction("lead_123", invalidStatus);
     expect(res.success).toBe(false);
   });
 

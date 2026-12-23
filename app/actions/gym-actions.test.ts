@@ -1,8 +1,24 @@
-import { describe, it, expect, vi } from "vitest";
+import fs from "fs";
+import path from "path";
+import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { fetchGymDataAction, saveMemberAction } from "./gym-actions";
 import * as adminAuth from "@/lib/auth/admin";
 
+const GYM_DATA_PATH = path.join(process.cwd(), "data", "gym-data.json");
+let initialGymDataSnapshot = "";
+
 describe("gym-actions", () => {
+  beforeAll(() => {
+    if (fs.existsSync(GYM_DATA_PATH)) {
+      initialGymDataSnapshot = fs.readFileSync(GYM_DATA_PATH, "utf-8");
+    }
+  });
+
+  afterAll(() => {
+    if (initialGymDataSnapshot) {
+      fs.writeFileSync(GYM_DATA_PATH, initialGymDataSnapshot, "utf-8");
+    }
+  });
   it("bloque l'accès aux données gym si non authentifié", async () => {
     vi.spyOn(adminAuth, "requireAdmin").mockRejectedValueOnce(
       new adminAuth.AdminAuthError("Authentification requise.")
@@ -70,8 +86,8 @@ describe("gym-actions", () => {
     });
 
     const { checkInByQrTokenAction } = await import("./gym-actions");
-    // mem_demo_3 (Ousmane Kane) a pour token sfc_b2c3d4e5f6a17890123456789abcdef2 et est expiré
-    const res = await checkInByQrTokenAction("sfc_b2c3d4e5f6a17890123456789abcdef2");
+    // mem_demo_2 (Ousmane Kane Démo) a pour token sfc_demo_fictif_0002_000000000000 et est expiré
+    const res = await checkInByQrTokenAction("sfc_demo_fictif_0002_000000000000");
     expect(res.success).toBe(false);
     if (!res.success) {
       expect(res.isExpired).toBe(true);

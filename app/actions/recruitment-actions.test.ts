@@ -22,6 +22,9 @@ describe("submitApplicationAction", () => {
   beforeEach(() => {
     resetRateLimitStore();
     vi.clearAllMocks();
+    // Fige l'horloge pendant la fenêtre officielle d'ouverture (1er - 20 décembre 2026)
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-12-10T10:00:00Z"));
   });
 
   afterEach(() => {

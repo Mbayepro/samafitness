@@ -1,19 +1,17 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { Briefcase, ArrowRight, Calendar, Users, Dumbbell } from "lucide-react";
 import { isRecruitmentOpen } from "@/lib/recruitment-config";
 
 export default function RecruitmentBanner() {
-  const [isOpen, setIsOpen] = useState(true);
-
-  useEffect(() => {
-    if (!isRecruitmentOpen()) {
-      setIsOpen(false);
-    }
-  }, []);
+  const isOpen = useSyncExternalStore(
+    () => () => {},
+    () => isRecruitmentOpen(),
+    () => true
+  );
 
   if (!isOpen) {
     return null;

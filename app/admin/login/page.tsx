@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Zap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,29 +14,30 @@ export default function AdminLoginPage() {
   const [supabase] = useState(() => createClient());
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [manualError, setManualError] = useState<string | null>(null);
+  const urlError = useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).get("error"),
+    () => null
+  );
+  const authError = manualError ?? urlError;
 
-  useEffect(() => {
-    const errorParam = new URLSearchParams(window.location.search).get("error");
-    if (errorParam) {
-      setAuthError(errorParam);
-    }
-  }, []);
   const [authLoading, setAuthLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
 
   const goToAdmin = () => {
-    window.location.href = "/admin";
+    router.replace("/admin");
+    router.refresh();
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setAuthError(null);
+    setManualError(null);
     setAuthLoading(true);
 
     const rateCheck = await verifyLoginRateLimitAction();
     if (!rateCheck.allowed) {
-      setAuthError(rateCheck.error ?? "Trop de tentatives de connexion.");
+      setManualError(rateCheck.error ?? "Trop de tentatives de connexion.");
       setAuthLoading(false);
       return;
     }
@@ -48,7 +49,7 @@ export default function AdminLoginPage() {
         password,
       });
       if (error) {
-        setAuthError(
+        setManualError(
           error.message === "Invalid login credentials"
             ? "Identifiants incorrects. Vérifiez votre email et mot de passe, ou confirmez que votre compte est configuré."
             : error.message || "Identifiants incorrects."
@@ -58,7 +59,7 @@ export default function AdminLoginPage() {
         return;
       }
     } catch {
-      setAuthError("Erreur de connexion. Vérifiez la configuration Supabase.");
+      setManualError("Erreur de connexion. Vérifiez la configuration Supabase.");
     }
     setAuthLoading(false);
   };
@@ -69,7 +70,7 @@ export default function AdminLoginPage() {
     if (res.success) {
       goToAdmin();
     } else {
-      setAuthError(res.error ?? "Mode démo indisponible.");
+      setManualError(res.error ?? "Mode démo indisponible.");
       setDemoLoading(false);
     }
   };

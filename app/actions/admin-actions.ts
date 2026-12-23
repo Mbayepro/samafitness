@@ -143,7 +143,7 @@ export async function createStaffAccountAction(data: {
 
     if (adminClient) {
       // 1. Création de l'utilisateur dans Supabase Auth
-      const { data: authUser, error: authError } = await adminClient.auth.admin.createUser({
+      const { error: authError } = await adminClient.auth.admin.createUser({
         email: normalizedEmail,
         password: data.password,
         email_confirm: true,

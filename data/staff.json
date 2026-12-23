@@ -1,17 +1,12 @@
 [
   {
-    "email": "sambafitnessadmin@gmail.com",
+    "email": "admin.demo@sambafitness.example",
     "role": "super_admin",
-    "created_at": "2026-10-20T14:01:48.286Z"
+    "created_at": "2026-10-20T14:00:00.000Z"
   },
   {
-    "email": "gerant@sambafitness.sn",
+    "email": "gerant.demo@sambafitness.example",
     "role": "receptionist",
-    "created_at": "2026-10-20T14:01:48.286Z"
-  },
-  {
-    "email": "nouveau@sambafitness.sn",
-    "role": "receptionist",
-    "created_at": "2026-10-20T14:01:48.304Z"
+    "created_at": "2026-10-20T14:00:00.000Z"
   }
 ]
